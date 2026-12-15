@@ -127,3 +127,59 @@ console.log('Running HFSS-3D High-Speed EM & Channel Engine verification...');
 }
 
 console.log('\nALL ENGINE TESTS PASSED!');
+
+// 5. Test IEEE 802.3dj Receiver Equalization (CTLE + Auto-Solved RX FFE + Joint DFE) at 212.5 Gbps (106.25 GBaud PAM4)
+import {
+  IEEE8023DJ_RX_PRESETS,
+  computeRxEqualization8023dj,
+  optimizeRxCTLE8023dj,
+  generateRxDFEEyeTraces,
+} from './engine.js';
+
+{
+  console.log('\nTesting IEEE 802.3dj Receiver Equalization (212.5 Gbps / 106.25 GBaud PAM4)...');
+  const blocks200g = [
+    { id: 'tx_pad', name: 'TX Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 10, padLengthMil: 22, dielectricHMil: 4, er: 3.02, tand: 0.0021, gndVoidPercent: 65 } },
+    { id: 'tx_via', name: 'TX Via', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 7, viaPadDiaMil: 14, antipadDiaMil: 40, signalDepthMil: 16, stubLengthMil: 4, er: 3.02, tand: 0.0021, gndViaPitchMil: 36 } },
+    { id: 'trace1', name: 'Main Trace', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 160, widthMil: 4.8, heightMil: 4.2, thicknessMil: 1.4, er: 3.02, tand: 0.0021, roughnessUm: 0.45, topology: 'stripline', targetZ0: 50 } },
+    { id: 'conn', name: 'Connector', type: 'connector', enabled: true, mode: 'parametric', params: { pinLengthMm: 7.0, matingImpedance: 51, housingEr: 3.0, housingTand: 0.005, launchCapFf: 85, matingIndNh: 0.32, resonanceGhz: 48, insertionLossAt10G: 0.48 } },
+    { id: 'trace2', name: 'RX Trace', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 80, widthMil: 4.8, heightMil: 4.2, thicknessMil: 1.4, er: 3.02, tand: 0.0021, roughnessUm: 0.45, topology: 'stripline', targetZ0: 50 } },
+    { id: 'rx_via', name: 'RX Via', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 7, viaPadDiaMil: 14, antipadDiaMil: 40, signalDepthMil: 16, stubLengthMil: 4, er: 3.02, tand: 0.0021, gndViaPitchMil: 36 } },
+    { id: 'rx_pad', name: 'RX Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 10, padLengthMil: 22, dielectricHMil: 4, er: 3.02, tand: 0.0021, gndVoidPercent: 65 } },
+  ];
+
+  const freqSim = simulateChannelFrequency(blocks200g, { nFreq: 512, fMaxGHz: 80, z0: 50 });
+  const txCfg = {
+    dataRateGbps: 212.5,
+    modulation: 'PAM4',
+    riseTimePs: 4.0,
+    txSwingMv: 850,
+    windowType: 'tukey',
+    preCursors: [0, 0, 0.02, -0.14],
+    mainCursor: 0.72,
+    postCursors: [-0.12, 0, 0, 0, 0, 0],
+    preCount: 4,
+    postCount: 6,
+    normalizeTaps: true,
+  };
+  const tdTx = computeTimeDomainAndFFE(freqSim, txCfg);
+  const rxPreset = { ...IEEE8023DJ_RX_PRESETS.kr_cr_200g };
+
+  const optCtle = optimizeRxCTLE8023dj(freqSim, tdTx, txCfg, rxPreset);
+  const rxRes = computeRxEqualization8023dj(freqSim, tdTx, txCfg, { ...rxPreset, g1Db: optCtle.g1Db, g2Db: optCtle.g2Db });
+
+  assert.ok(rxRes.ffeTaps.length >= 15, `Expected >= 15 auto RX FFE taps, got ${rxRes.ffeTaps.length}`);
+  assert.ok(Math.abs(rxRes.dfeTaps[0]) <= rxPreset.dfeBMax + 1e-6, `DFE b1 exceeded b_max: ${rxRes.dfeTaps[0]}`);
+  assert.ok(rxRes.snrPostDfeDb > rxRes.snrInputDb + 4, `Expected IEEE 802.3dj RX EQ to boost SNR: in=${rxRes.snrInputDb.toFixed(2)} dB, out=${rxRes.snrPostDfeDb.toFixed(2)} dB`);
+  assert.ok(rxRes.comDb > 2.0, `Expected strong positive COM after 802.3dj RX EQ, got ${rxRes.comDb.toFixed(2)} dB`);
+
+  const rxEye = generateRxDFEEyeTraces(rxRes.pAfterFFE, rxRes.peakFfeIdx, tdTx.samplesPerUI, rxRes.dfeTaps, true, 'PAM4', txCfg.txSwingMv, rxRes.postNoiseRmsMv, 80);
+  assert.equal(rxEye.traces.length, 40);
+
+  console.log(`  [PASS] 212.5G PAM4 (106.25 GBd) IL @ 53.125 GHz = ${tdTx.ilNyquistDb.toFixed(2)} dB`);
+  console.log(`  [PASS] Auto-CTLE Optimal: g1=${optCtle.g1Db} dB, g2=${optCtle.g2Db} dB (Nyq Boost=${rxRes.ctleBoostDb.toFixed(2)} dB)`);
+  console.log(`  [PASS] Auto RX FFE solved ${rxRes.ffeTaps.length} taps (${rxRes.floatBankLocations.length} floating reflection banks), NEF=${rxRes.nefDb.toFixed(2)} dB`);
+  console.log(`  [PASS] Joint 1-Tap DFE b1=${rxRes.dfeTaps[0].toFixed(3)} (limit ±${rxPreset.dfeBMax})`);
+  console.log(`  [PASS] Stage SNR: Input ${rxRes.snrInputDb.toFixed(2)} dB -> CTLE ${rxRes.snrAfterCtleDb.toFixed(2)} dB -> Auto-FFE ${rxRes.snrPreDfeDb.toFixed(2)} dB -> DFE ${rxRes.snrPostDfeDb.toFixed(2)} dB`);
+  console.log(`  [PASS] IEEE 802.3dj Metrics: COM = ${rxRes.comDb.toFixed(2)} dB | VEO = ${rxRes.veoMv.toFixed(1)} mV | VEC = ${rxRes.vecDb.toFixed(2)} dB | EW = ${rxRes.eyeWidthUI.toFixed(2)} UI`);
+}

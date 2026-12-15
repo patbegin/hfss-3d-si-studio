@@ -1226,3 +1226,783 @@ export function generateEyeTraces(pArr, peakIdx, samplesPerUI, modulation = 'PAM
   }
   return { traces, ptsPer2UI };
 }
+
+// =========================================================================
+// IEEE 802.3dj RECEIVER EQUALIZATION ENGINE (CTLE + AUTO RX FFE + DFE)
+// =========================================================================
+
+export const IEEE8023DJ_RX_PRESETS = {
+  kr_cr_200g: {
+    name: 'IEEE 802.3dj KR/CR (200G/lane, 106.25 GBd)',
+    ctleEnabled: true,
+    ctleMode: '8023dj_std', // fz1=fb/2.5, fp1=fb/2.5, fp2=fb, fz2=fp3=fb/80
+    g1Db: -10,
+    g2Db: -3,
+    frRatio: 0.556,         // 4th-order Bessel-Thomson reference filter fr = 0.556 * fb
+    ffePreTaps: 5,          // d_w = 5 pre-cursors (802.3dj Table 176D/176E)
+    ffePostTaps: 9,         // N_fix = 14 -> 5 pre + main + 9 post = 15 fixed taps
+    floatBanks: 2,          // N_g = 2 floating banks of N_f = 4 taps up to N_max = 50 UI
+    floatTapsPerBank: 4,
+    floatMaxUI: 50,
+    wMax: 1.5,
+    dfeEnabled: true,
+    dfeTaps: 1,             // IEEE 802.3dj 1-tap DFE
+    dfeBMax: 0.50,
+    dfeAuto: true,
+    dfeManualB: [0.25, 0, 0, 0, 0, 0, 0, 0],
+    noisePsdMvRms: 3.2,     // Receiver front-end + ADC effective RMS noise floor (mV)
+    adcEnob: 6.5,           // ADC effective number of bits (quantization noise per 802.3dj)
+  },
+  c2m_tdecq: {
+    name: 'IEEE 802.3dj C2M / TDECQ (15-Tap Auto FFE + 1-Tap DFE)',
+    ctleEnabled: true,
+    ctleMode: '8023dj_alt', // fz1=fb/4.233, fp1=fb/1.8973, fp2=fb/2.6562, fz2=fp3=fb/80
+    g1Db: -8,
+    g2Db: -2,
+    frRatio: 0.556,
+    ffePreTaps: 4,
+    ffePostTaps: 10,        // 15-tap FFE total
+    floatBanks: 0,
+    floatTapsPerBank: 4,
+    floatMaxUI: 50,
+    wMax: 1.2,
+    dfeEnabled: true,
+    dfeTaps: 1,
+    dfeBMax: 0.30,          // IEEE 802.3dj D2.0 C2M / TDECQ 1-tap DFE limit = 0.30
+    dfeAuto: true,
+    dfeManualB: [0.20, 0, 0, 0, 0, 0, 0, 0],
+    noisePsdMvRms: 3.0,
+    adcEnob: 6.8,
+  },
+  heavy_dsp: {
+    name: 'IEEE 802.3dj Heavy DSP (24-Tap Auto FFE + 4-Tap DFE)',
+    ctleEnabled: true,
+    ctleMode: '8023dj_std',
+    g1Db: -12,
+    g2Db: -4,
+    frRatio: 0.58,
+    ffePreTaps: 6,
+    ffePostTaps: 17,        // 24 fixed taps
+    floatBanks: 2,
+    floatTapsPerBank: 4,
+    floatMaxUI: 50,
+    wMax: 1.8,
+    dfeEnabled: true,
+    dfeTaps: 4,
+    dfeBMax: 0.55,
+    dfeAuto: true,
+    dfeManualB: [0.30, 0.12, 0.06, 0.03, 0, 0, 0, 0],
+    noisePsdMvRms: 3.2,
+    adcEnob: 6.5,
+  },
+};
+
+/**
+ * Evaluate IEEE 802.3dj Reference Receiver Front-End Filter H_r(f) (4th-order Butterworth/Bessel-like)
+ * and 2-Stage CTLE H_ctf(f) across the simulation frequency grid.
+ */
+export function computeRxCTLEAndFilter(freqsHz, baudHz, rxCfg) {
+  const {
+    ctleEnabled = true,
+    ctleMode = '8023dj_std',
+    g1Db = -10,
+    g2Db = -3,
+    frRatio = 0.556,
+  } = rxCfg;
+
+  const fb = Math.max(1e9, baudHz);
+  const fr = Math.max(0.25, frRatio) * fb;
+
+  // Official IEEE 802.3dj Table 178-13 / Annex 176A pole-zero ratios
+  let fz1, fp1, fp2, fz2, fp3;
+  if (ctleMode === '8023dj_alt') {
+    fz1 = fb / 4.233;
+    fp1 = fb / 1.8973;
+    fp2 = fb / 2.6562;
+    fz2 = fb / 80;
+    fp3 = fb / 80;
+  } else {
+    // IEEE 802.3dj baseline Annex 176A
+    fz1 = fb / 2.5;
+    fp1 = fb / 2.5;
+    fp2 = fb;
+    fz2 = fb / 80;
+    fp3 = fb / 80;
+  }
+
+  const g1Lin = Math.pow(10, g1Db / 20);
+  const g2Lin = Math.pow(10, g2Db / 20);
+
+  const n = freqsHz.length;
+  const hRxFilter = new Array(n);
+  const hCTLE = new Array(n);
+  const hFrontEnd = new Array(n);
+
+  // 4th-order Bessel-Thomson normalized polynomial coefficients (matched 3dB at f = fr):
+  // B4(s) = 1 + 3.124 s + 4.391 s^2 + 3.201 s^3 + s^4 (where s = j * (f / fr) * 2.114 / 2.114 normalized to 3dB)
+  // Using exact 3dB-normalized 4th-order Bessel-Thomson denominator:
+  // s_n = j * 2.11391767 * (f / fr), D(s_n) = (s_n^4 + 10 s_n^3 + 45 s_n^2 + 105 s_n + 105) / 105
+  const kBessel = 2.11391767;
+
+  for (let i = 0; i < n; i++) {
+    const f = freqsHz[i];
+    const u = (f / fr) * kBessel;
+    const u2 = u * u, u3 = u2 * u, u4 = u2 * u2;
+    // D(j*u) = (105 - 45 u^2 + u^4) + j (105 u - 10 u^3)
+    const denR = (105 - 45 * u2 + u4) / 105;
+    const denI = (105 * u - 10 * u3) / 105;
+    const hr = cDiv(C(1, 0), C(denR, denI));
+    hRxFilter[i] = hr;
+
+    let hc = C(1, 0);
+    if (ctleEnabled) {
+      // H_ctf(f) = (g1 + j f/fz1)(g2 + j f/fz2) / ((1 + j f/fp1)(1 + j f/fp2)(1 + j f/fp3))
+      const num1 = C(g1Lin, f / fz1);
+      const num2 = C(g2Lin, f / fz2);
+      const d1 = C(1, f / fp1);
+      const d2 = C(1, f / fp2);
+      const d3 = C(1, f / fp3);
+      hc = cDiv(cMul(num1, num2), cMul(cMul(d1, d2), d3));
+    }
+    hCTLE[i] = hc;
+    hFrontEnd[i] = cMul(hr, hc);
+  }
+
+  return { hRxFilter, hCTLE, hFrontEnd, fz1, fp1, fp2, fz2, fp3, fr };
+}
+
+/**
+ * Automatic IEEE 802.3dj Receiver DSP FFE + Joint DFE MMSE Solver.
+ *
+ * The receiver automatically computes the optimal RX FFE weights w (fixed pre/main/post +
+ * optional floating reflection tap banks) using colored-noise Wiener-Hopf MMSE equations,
+ * jointly accounting for the DFE post-cursor cancellation target b within IEEE 802.3dj b_max bounds.
+ */
+export function solveAutoRxFFEDFE(pIn, peakIdx, samplesPerUI, hFrontEnd, freqsHz, df, uiSec, modulation, txSwingMv, rxCfg) {
+  const {
+    ffePreTaps = 5,
+    ffePostTaps = 9,
+    floatBanks = 0,
+    floatTapsPerBank = 4,
+    floatMaxUI = 50,
+    wMax = 1.5,
+    dfeEnabled = true,
+    dfeTaps = 1,
+    dfeBMax = 0.50,
+    dfeAuto = true,
+    dfeManualB = [],
+    noisePsdMvRms = 3.2,
+    adcEnob = 6.5,
+  } = rxCfg;
+
+  const nPre = Math.max(0, Math.min(8, ffePreTaps));
+  const nPost = Math.max(1, Math.min(24, ffePostTaps));
+  const nDfe = dfeEnabled ? Math.max(0, Math.min(8, dfeTaps)) : 0;
+
+  const sampleLin = (arr, idxF) => {
+    const i0 = Math.floor(idxF);
+    if (i0 < 0 || i0 >= arr.length - 1) return 0;
+    const f = idxF - i0;
+    return arr[i0] * (1 - f) + arr[i0 + 1] * f;
+  };
+
+  // Symbol power sigma_x^2 for normalized alphabet:
+  // NRZ {-1, +1} => sigma_x^2 = 1.0
+  // PAM4 {-1, -1/3, +1/3, +1} => sigma_x^2 = (1 + 1/9 + 1/9 + 1)/4 = 5/9
+  const sigmaX2 = modulation === 'PAM4' ? 5 / 9 : 1.0;
+  const halfSwing = txSwingMv * 0.5;
+
+  // Front-end noise + ADC quantization noise variance (normalized to halfSwing = 1)
+  // Thermal noise at input scaled through |H_frontEnd(f)|^2
+  const nFreq = freqsHz.length - 1;
+  const nyqHz = 0.5 / uiSec;
+  let psdWhiteSum = 0;
+  let psdColoredSum = 0;
+  for (let i = 0; i <= nFreq; i++) {
+    const w = (i === 0 || i === nFreq) ? 0.5 : 1.0;
+    const mag2 = cAbs(hFrontEnd[i]) ** 2;
+    psdColoredSum += w * mag2;
+    if (freqsHz[i] <= nyqHz) psdWhiteSum += w;
+  }
+  const ctleNoiseGain2 = psdColoredSum / Math.max(1, psdWhiteSum);
+
+  // IEEE 802.3dj dynamic-range-dependent ADC quantization noise (Healey / Shakiba model):
+  // The ADC full-scale range must accommodate the full worst-case ISI peak envelope entering the ADC.
+  // CTLE shrinks low-frequency ISI before the ADC, reducing PAPR and slashing quantization noise!
+  let adcPeakEnvelope = 0;
+  for (let k = -12; k <= 28; k++) {
+    adcPeakEnvelope += Math.abs(sampleLin(pIn, peakIdx + k * samplesPerUI));
+  }
+  const adcFullScaleNorm = Math.max(0.08, 1.15 * adcPeakEnvelope);
+  const sigmaAdcNorm = adcFullScaleNorm / (Math.sqrt(12) * Math.pow(2, Math.max(4, adcEnob)));
+  const sigmaThermalNorm = (noisePsdMvRms / Math.max(50, halfSwing));
+  const baseNoiseVar = sigmaThermalNorm * sigmaThermalNorm;
+  const adcNoiseVar = sigmaAdcNorm * sigmaAdcNorm;
+
+  // Colored noise autocorrelation R_nn[lag] at integer UI lags
+  const maxLag = Math.max(floatMaxUI + 12, nPre + nPost + 12);
+  const rNN = new Float64Array(maxLag + 1);
+  for (let lag = 0; lag <= maxLag; lag++) {
+    let acc = 0;
+    for (let i = 0; i <= nFreq; i++) {
+      const wt = (i === 0 || i === nFreq) ? 0.5 : 1.0;
+      const mag2 = cAbs(hFrontEnd[i]) ** 2;
+      acc += wt * mag2 * Math.cos(2 * Math.PI * freqsHz[i] * lag * uiSec);
+    }
+    const rColored = (acc / Math.max(1, psdWhiteSum)) * baseNoiseVar;
+    rNN[lag] = rColored + (lag === 0 ? adcNoiseVar : 0);
+  }
+
+  // Helper: solve MMSE FFE given active tap lag list `tapLags` and DFE target `bVec`
+  const mMin = -Math.max(14, nPre + 8);
+  const mMax = Math.max(floatMaxUI + 8, nPost + 24);
+  const nRows = mMax - mMin + 1;
+
+  const runWienerSolve = (tapLags, bVec, freeDfeRows = false) => {
+    const M = tapLags.length;
+    const P = Array.from({ length: nRows }, () => new Float64Array(M));
+    const target = new Float64Array(nRows);
+    const rowActive = new Uint8Array(nRows);
+
+    for (let r = 0; r < nRows; r++) {
+      const m = mMin + r;
+      const isDfeRow = nDfe > 0 && m >= 1 && m <= nDfe;
+      rowActive[r] = (freeDfeRows && isDfeRow) ? 0 : 1;
+      if (m === 0) target[r] = 1.0;
+      else if (isDfeRow && !freeDfeRows) target[r] = bVec[m - 1] || 0;
+      else target[r] = 0.0;
+
+      for (let j = 0; j < M; j++) {
+        P[r][j] = sampleLin(pIn, peakIdx + (m - tapLags[j]) * samplesPerUI);
+      }
+    }
+
+    const A = Array.from({ length: M }, () => new Float64Array(M));
+    const rhs = new Float64Array(M);
+    for (let i = 0; i < M; i++) {
+      for (let j = 0; j < M; j++) {
+        let s = 0;
+        for (let r = 0; r < nRows; r++) {
+          if (rowActive[r]) s += P[r][i] * P[r][j];
+        }
+        const lagDiff = Math.abs(tapLags[i] - tapLags[j]);
+        const noiseTerm = (lagDiff <= maxLag ? rNN[lagDiff] : 0) / sigmaX2;
+        A[i][j] = s + noiseTerm + (i === j ? 1e-6 : 0);
+      }
+      let sb = 0;
+      for (let r = 0; r < nRows; r++) {
+        if (rowActive[r]) sb += P[r][i] * target[r];
+      }
+      rhs[i] = sb;
+    }
+
+    let w = solveLinearSystem(A, rhs);
+
+    // Normalize gain so w preserves peak pulse scale cleanly (unit DC/main-cursor normalization relative to pIn peak)
+    const pPeak = Math.max(1e-4, Math.abs(pIn[peakIdx]));
+    // Compute resulting equalized pulse samples y[m]
+    const y = new Float64Array(nRows);
+    for (let r = 0; r < nRows; r++) {
+      let s = 0;
+      for (let j = 0; j < M; j++) s += P[r][j] * w[j];
+      y[r] = s;
+    }
+    const yMain = y[-mMin];
+    // Rescale w so yMain = pPeak (i.e. unity main-cursor reference gain) OR keep w normalized to w(0)=1?
+    // Keeping yMain scaled to pPeak makes SNR and eye voltage directly physical in mV!
+    // Wait: let's scale w so that the FFE has unity L2-like gain? No: in IEEE 802.3dj COM,
+    // noise enhancement is invariant to uniform scaling of w! Scaling w so that w(mainTap) = 1.0
+    // (or max|w| <= wMax) keeps voltage units directly comparable to the input pulse!
+    // Let's scale w by (pPeak / yMain) so main cursor matches input peak, AND report normalized w_norm = w / w(0)!
+    const mainTapIdx = tapLags.indexOf(0);
+    const scaleGain = Math.abs(yMain) > 1e-6 ? (pPeak / yMain) : 1.0;
+    for (let j = 0; j < M; j++) w[j] *= scaleGain;
+    // Enforce IEEE 802.3dj coefficient limit wMax relative to main tap w(0)
+    const w0 = mainTapIdx >= 0 && Math.abs(w[mainTapIdx]) > 1e-6 ? Math.abs(w[mainTapIdx]) : 1.0;
+    for (let j = 0; j < M; j++) {
+      if (j === mainTapIdx) continue;
+      const lim = wMax * w0;
+      if (w[j] > lim) w[j] = lim;
+      if (w[j] < -lim) w[j] = -lim;
+    }
+    // Recompute y with final w
+    for (let r = 0; r < nRows; r++) {
+      let s = 0;
+      for (let j = 0; j < M; j++) s += P[r][j] * w[j];
+      y[r] = s;
+    }
+    return { w, y, w0 };
+  };
+
+  // Step 1: Build fixed tap lags [-nPre .. +nPost]
+  const fixedLags = [];
+  for (let k = -nPre; k <= nPost; k++) fixedLags.push(k);
+
+  // Step 2: Optional IEEE 802.3dj Floating Reflection Tap Bank discovery
+  const floatLags = [];
+  const floatBankLocations = [];
+  if (floatBanks > 0 && floatMaxUI > nPost + floatTapsPerBank) {
+    const prelim = runWienerSolve(fixedLags, new Float64Array(nDfe), nDfe > 0 && dfeAuto);
+    const used = new Set(fixedLags);
+    for (let bank = 0; bank < floatBanks; bank++) {
+      let bestStart = -1, bestEnergy = 0;
+      for (let start = nPost + 1; start <= floatMaxUI - floatTapsPerBank + 1; start++) {
+        let overlap = false, energy = 0;
+        for (let t = 0; t < floatTapsPerBank; t++) {
+          const lag = start + t;
+          if (used.has(lag)) { overlap = true; break; }
+          const rIdx = lag - mMin;
+          if (rIdx >= 0 && rIdx < nRows) energy += prelim.y[rIdx] * prelim.y[rIdx];
+        }
+        if (!overlap && energy > bestEnergy) {
+          bestEnergy = energy;
+          bestStart = start;
+        }
+      }
+      if (bestStart > 0) {
+        floatBankLocations.push({ bank: bank + 1, startUI: bestStart, endUI: bestStart + floatTapsPerBank - 1, energy: bestEnergy });
+        for (let t = 0; t < floatTapsPerBank; t++) {
+          used.add(bestStart + t);
+          floatLags.push(bestStart + t);
+        }
+      }
+    }
+  }
+
+  const allLags = [...fixedLags, ...floatLags].sort((a, b) => a - b);
+
+  // Step 3: Joint Auto-FFE + DFE Solve (projected within IEEE 802.3dj |b_k| <= dfeBMax)
+  let bVec = new Float64Array(nDfe);
+  let res;
+  if (nDfe === 0) {
+    res = runWienerSolve(allLags, bVec, false);
+  } else if (!dfeAuto) {
+    for (let k = 0; k < nDfe; k++) {
+      bVec[k] = Math.max(-dfeBMax, Math.min(dfeBMax, dfeManualB[k] || 0));
+    }
+    res = runWienerSolve(allLags, bVec, false);
+  } else {
+    // Pass 1: Unconstrained joint MMSE-DFE (lets DFE absorb natural post-cursor without FFE noise penalty!)
+    res = runWienerSolve(allLags, bVec, true);
+    const y0 = Math.max(1e-6, res.y[-mMin]);
+    let clipped = false;
+    for (let k = 0; k < nDfe; k++) {
+      const rawB = res.y[-mMin + 1 + k] / y0;
+      const clB = Math.max(-dfeBMax, Math.min(dfeBMax, rawB));
+      if (Math.abs(clB - rawB) > 1e-5) clipped = true;
+      bVec[k] = clB;
+    }
+    // Pass 2: If any DFE tap hit IEEE 802.3dj b_max limit, re-solve FFE targeting the clamped bVec!
+    if (clipped) {
+      res = runWienerSolve(allLags, bVec, false);
+      const y0b = Math.max(1e-6, res.y[-mMin]);
+      for (let k = 0; k < nDfe; k++) {
+        bVec[k] = Math.max(-dfeBMax, Math.min(dfeBMax, res.y[-mMin + 1 + k] / y0b));
+      }
+    }
+  }
+
+  const { w, y } = res;
+  const mainTapIdx = allLags.indexOf(0);
+  const wMain = mainTapIdx >= 0 && Math.abs(w[mainTapIdx]) > 1e-9 ? w[mainTapIdx] : 1.0;
+
+  // Build tap objects with normalized display weights (w_k / w_0)
+  const floatSet = new Set(floatLags);
+  const ffeTaps = allLags.map((k, i) => ({
+    k,
+    w: w[i],
+    wNorm: w[i] / wMain,
+    isFloat: floatSet.has(k),
+    isMain: k === 0,
+  }));
+
+  // Compute exact Noise Enhancement Factor (NEF) & Post-EQ Noise Variance
+  // Noise variance after CTLE + RX FFE: var_eq = w^T R_nn w
+  let noiseVarEq = 0;
+  for (let i = 0; i < allLags.length; i++) {
+    for (let j = 0; j < allLags.length; j++) {
+      const lagDiff = Math.abs(allLags[i] - allLags[j]);
+      noiseVarEq += w[i] * w[j] * (lagDiff <= maxLag ? rNN[lagDiff] : 0);
+    }
+  }
+  const yMain = Math.max(1e-6, y[-mMin]);
+  // Normalize noise relative to main cursor gain so NEF is gain-invariant!
+  const pPeakIn = Math.max(1e-6, Math.abs(pIn[peakIdx]));
+  const totalBaseVar = baseNoiseVar + adcNoiseVar;
+  const effNoiseVarNormToSignal = noiseVarEq / (yMain * yMain);
+  const refNoiseVarNormToSignal = totalBaseVar / (pPeakIn * pPeakIn);
+  const nefDb = 10 * Math.log10(Math.max(1e-4, noiseVarEq / Math.max(1e-12, totalBaseVar * (wMain * wMain))));
+  const postNoiseRmsMv = Math.sqrt(Math.max(0, noiseVarEq)) * halfSwing;
+
+  // Compute residual ISI before DFE and after DFE
+  let isiVarBeforeDfe = 0, isiPeakBeforeDfe = 0;
+  let isiVarAfterDfe = 0, isiPeakAfterDfe = 0;
+  const dfeTapsActual = Array.from(bVec);
+
+  for (let r = 0; r < nRows; r++) {
+    const m = mMin + r;
+    if (m === 0) continue;
+    const valBefore = y[r];
+    isiVarBeforeDfe += sigmaX2 * valBefore * valBefore;
+    isiPeakBeforeDfe += Math.abs(valBefore);
+
+    let valAfter = valBefore;
+    if (nDfe > 0 && m >= 1 && m <= nDfe) {
+      valAfter = valBefore - dfeTapsActual[m - 1] * yMain;
+    }
+    isiVarAfterDfe += sigmaX2 * valAfter * valAfter;
+    isiPeakAfterDfe += Math.abs(valAfter);
+  }
+
+  // Signal amplitude A_s for PAM4 (L=4 -> 1/3) or NRZ (L=2 -> 1)
+  const levelDiv = modulation === 'PAM4' ? 3 : 1;
+  const sigAmpNorm = yMain / levelDiv;
+  const sigAmpMv = sigAmpNorm * halfSwing;
+
+  // IEEE 802.3dj COM estimate at DER0 = 1e-4 (Q_4 = 3.719)
+  // Plus small TX/RX jitter penalty (~0.015 UI RMS scaled by slope)
+  const slopeEst = Math.abs(sampleLin(pIn, peakIdx + 0.15 * samplesPerUI) - sampleLin(pIn, peakIdx - 0.15 * samplesPerUI)) / 0.3;
+  const jitterVar = 0.012 * 0.012 * slopeEst * slopeEst * sigmaX2;
+  const totalNoiseVarPostDfe = noiseVarEq + isiVarAfterDfe + jitterVar;
+  const totalNoiseVarPreDfe = noiseVarEq + isiVarBeforeDfe + jitterVar;
+
+  const snrPreDfeDb = 10 * Math.log10(Math.max(1e-9, sigmaX2 * yMain * yMain) / Math.max(1e-12, totalNoiseVarPreDfe));
+  const snrPostDfeDb = 10 * Math.log10(Math.max(1e-9, sigmaX2 * yMain * yMain) / Math.max(1e-12, totalNoiseVarPostDfe));
+
+  // Statistical + Peak Noise Amplitude A_ni at DER0 = 1e-4 for COM = 20*log10(A_s / A_ni)
+  const qDer = 3.719;
+  const aNi = Math.sqrt(Math.pow(qDer * Math.sqrt(noiseVarEq + jitterVar), 2) + Math.pow(Math.min(isiPeakAfterDfe, qDer * Math.sqrt(isiVarAfterDfe)), 2));
+  const comDb = 20 * Math.log10(Math.max(1e-6, sigAmpNorm) / Math.max(1e-6, aNi));
+
+  // VEO (Vertical Eye Opening in mV) and VEC (Vertical Eye Closure in dB)
+  const veoMv = Math.max(0, 2 * (sigAmpNorm - aNi) * halfSwing);
+  const omaEyeMv = 2 * sigAmpMv;
+  const vecDb = veoMv > 0.1 ? 20 * Math.log10(Math.max(1.0, omaEyeMv / veoMv)) : 30.0;
+
+  return {
+    ffeTaps,
+    floatBankLocations,
+    dfeTaps: dfeTapsActual,
+    yMain,
+    sigAmpMv,
+    postNoiseRmsMv,
+    nefDb,
+    ctleNoiseGainDb: 10 * Math.log10(Math.max(1e-4, ctleNoiseGain2)),
+    isiPeakBeforeDfe,
+    isiPeakAfterDfe,
+    snrPreDfeDb,
+    snrPostDfeDb,
+    comDb,
+    veoMv,
+    vecDb,
+    wMain,
+    effNoiseVarNormToSignal,
+    refNoiseVarNormToSignal,
+  };
+}
+
+/**
+ * Run full IEEE 802.3dj Receiver Equalization pipeline on top of current Channel + TX FFE:
+ *   (Channel * TX_FFE) -> H_r(f) * H_CTLE(f) -> Auto-Adapted RX FFE -> RX DFE
+ */
+export function computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxCfg) {
+  const { freqsHz, df, nFreq } = freqSim;
+  const { nFFT, dt, dtPs, uiSec, uiPs, baudGHz, samplesPerUI, s21EqArr } = tdTx;
+  const { modulation, riseTimePs, txSwingMv, windowType = 'tukey' } = txCfg;
+
+  const baudHz = baudGHz * 1e9;
+  const padFactor = nFFT / (2 * nFreq);
+
+  // 1. Compute RX Reference Filter H_r(f) and 2-stage IEEE 802.3dj CTLE H_ctf(f)
+  const ctleObj = computeRxCTLEAndFilter(freqsHz, baudHz, rxCfg);
+  const { hRxFilter, hCTLE, hFrontEnd } = ctleObj;
+
+  // Window for causal IFFT
+  const win = new Float64Array(nFreq + 1);
+  for (let i = 0; i <= nFreq; i++) {
+    const u = i / nFreq;
+    if (windowType === 'none') win[i] = 1;
+    else if (windowType === 'raised_cosine') win[i] = 0.5 * (1 + Math.cos(Math.PI * u));
+    else win[i] = u <= 0.75 ? 1 : 0.5 * (1 + Math.cos(Math.PI * ((u - 0.75) / 0.25)));
+  }
+
+  const doPulseIFFT = (Harr) => {
+    const sigmaT = Math.max(dt, (riseTimePs * 1e-12) / 2.56);
+    const re = new Float64Array(nFFT), im = new Float64Array(nFFT);
+    for (let i = 0; i <= nFreq; i++) {
+      const f = freqsHz[i];
+      const x = Math.PI * f * uiSec;
+      const sinc = x < 1e-9 ? 1 : Math.sin(x) / x;
+      const gauss = Math.exp(-0.5 * Math.pow(2 * Math.PI * f * sigmaT, 2));
+      const Ptx = cScale(C(Math.cos(-x), Math.sin(-x)), sinc * gauss * win[i]);
+      const prod = cMul(Harr[i], Ptx);
+      if (i === 0 || i === nFreq) {
+        re[i] = prod.re; im[i] = 0;
+      } else {
+        re[i] = prod.re; im[i] = prod.im;
+        re[nFFT - i] = prod.re; im[nFFT - i] = -prod.im;
+      }
+    }
+    fftRadix2(re, im, true);
+    const scale = uiSec / dt;
+    for (let i = 0; i < nFFT; i++) re[i] *= scale;
+    return re;
+  };
+
+  // 2. Post-CTLE frequency & pulse response
+  const hPostCTLE = s21EqArr.map((s, i) => cMul(s, hFrontEnd[i]));
+  const pAfterCTLE = doPulseIFFT(hPostCTLE);
+
+  const maxSearch = Math.floor(nFFT * 0.65);
+  let peakCtleIdx = 0, peakCtleVal = -1;
+  for (let i = 0; i < maxSearch; i++) {
+    if (pAfterCTLE[i] > peakCtleVal) { peakCtleVal = pAfterCTLE[i]; peakCtleIdx = i; }
+  }
+
+  // 3. Automatically solve RX FFE + Joint DFE per IEEE 802.3dj!
+  const solved = solveAutoRxFFEDFE(
+    pAfterCTLE, peakCtleIdx, samplesPerUI,
+    hFrontEnd, freqsHz, df, uiSec, modulation, txSwingMv, rxCfg
+  );
+
+  // 4. Compute RX FFE Frequency Response H_rxffe(f) and Total Equalized Linear Transfer H_total(f)
+  const hRxFFE = new Array(nFreq + 1);
+  const hTotalLin = new Array(nFreq + 1);
+  for (let i = 0; i <= nFreq; i++) {
+    const f = freqsHz[i];
+    let sr = 0, si = 0;
+    for (const tap of solved.ffeTaps) {
+      const phi = -2 * Math.PI * f * tap.k * uiSec;
+      sr += tap.w * Math.cos(phi);
+      si += tap.w * Math.sin(phi);
+    }
+    hRxFFE[i] = C(sr, si);
+    hTotalLin[i] = cMul(hPostCTLE[i], hRxFFE[i]);
+  }
+
+  // 5. Time-domain pulse response after Auto RX FFE (pAfterFFE) and effective slicer pulse after DFE (pAfterDFE)
+  const pAfterFFE = doPulseIFFT(hTotalLin);
+  let peakFfeIdx = peakCtleIdx, peakFfeVal = -1;
+  const searchLo = Math.max(0, Math.floor(peakCtleIdx - 8 * samplesPerUI));
+  const searchHi = Math.min(nFFT - 1, Math.ceil(peakCtleIdx + 8 * samplesPerUI));
+  for (let i = searchLo; i <= searchHi; i++) {
+    if (pAfterFFE[i] > peakFfeVal) { peakFfeVal = pAfterFFE[i]; peakFfeIdx = i; }
+  }
+
+  // Build effective slicer pulse response after DFE cancellation (subtracting b_k * yMain around +k UI window)
+  const pAfterDFE = new Float64Array(pAfterFFE);
+  if (rxCfg.dfeEnabled && solved.dfeTaps.length > 0) {
+    const yMainFfe = pAfterFFE[peakFfeIdx];
+    for (let k = 1; k <= solved.dfeTaps.length; k++) {
+      const bVal = solved.dfeTaps[k - 1] * yMainFfe;
+      if (Math.abs(bVal) < 1e-7) continue;
+      // Subtract DFE feedback over the 1-UI symbol hold window centered at peakFfeIdx + k*UI
+      const startIdx = Math.max(0, Math.round(peakFfeIdx + (k - 0.5) * samplesPerUI));
+      const endIdx = Math.min(nFFT - 1, Math.round(peakFfeIdx + (k + 0.5) * samplesPerUI));
+      for (let idx = startIdx; idx <= endIdx; idx++) {
+        pAfterDFE[idx] -= bVal;
+      }
+    }
+  }
+
+  // Stage-by-stage input & CTLE SNR metrics for architectural progression display
+  const sampleLin = (arr, idxF) => {
+    const i0 = Math.floor(idxF);
+    if (i0 < 0 || i0 >= arr.length - 1) return 0;
+    const f = idxF - i0;
+    return arr[i0] * (1 - f) + arr[i0 + 1] * f;
+  };
+  const sigmaX2 = modulation === 'PAM4' ? 5 / 9 : 1.0;
+  const calcStageSnr = (pArr, pIdx) => {
+    const main = pArr[pIdx];
+    let isiVar = 0;
+    for (let k = -12; k <= 36; k++) {
+      if (k === 0) continue;
+      const v = sampleLin(pArr, pIdx + k * samplesPerUI);
+      isiVar += sigmaX2 * v * v;
+    }
+    const noiseNorm = (rxCfg.noisePsdMvRms || 3.2) / Math.max(50, txSwingMv * 0.5);
+    return 10 * Math.log10(Math.max(1e-9, sigmaX2 * main * main) / Math.max(1e-12, isiVar + noiseNorm * noiseNorm));
+  };
+
+  const snrInputDb = calcStageSnr(tdTx.pEq, tdTx.peakEqIdx);
+  const snrAfterCtleDb = calcStageSnr(pAfterCTLE, peakCtleIdx);
+
+  // CTLE Nyquist Boost readout
+  const nyqIdx = Math.min(nFreq, Math.round((baudHz * 0.5) / df));
+  const ctleDcDb = toDB(cAbs(hCTLE[0]));
+  const ctleNyqDb = toDB(cAbs(hCTLE[nyqIdx]));
+  const ctleBoostDb = ctleNyqDb - ctleDcDb;
+
+  // Estimate Post-DFE Eye Width across phase offsets
+  const nPhase = 36;
+  let openPhases = 0;
+  const levelDiv = modulation === 'PAM4' ? 3 : 1;
+  const noisePeakNorm = 3.719 * (solved.postNoiseRmsMv / Math.max(50, txSwingMv * 0.5));
+  for (let s = 0; s < nPhase; s++) {
+    const offUI = -0.5 + (s + 0.5) / nPhase;
+    const cIdx = peakFfeIdx + offUI * samplesPerUI;
+    const mV = sampleLin(pAfterFFE, cIdx);
+    let isi = 0;
+    for (let k = -12; k <= 36; k++) {
+      if (k === 0) continue;
+      let v = sampleLin(pAfterFFE, cIdx + k * samplesPerUI);
+      if (rxCfg.dfeEnabled && k >= 1 && k <= solved.dfeTaps.length) {
+        v -= solved.dfeTaps[k - 1] * pAfterFFE[peakFfeIdx];
+      }
+      isi += Math.abs(v);
+    }
+    if ((mV / levelDiv) - Math.hypot(noisePeakNorm, isi * 0.55) > 0) openPhases++;
+  }
+  const eyeWidthUI = openPhases / nPhase;
+
+  // Cursor table samples (-6 .. +12 UI) across stages
+  const cursorComparison = [];
+  for (let k = -5; k <= 10; k++) {
+    const vIn = sampleLin(tdTx.pEq, tdTx.peakEqIdx + k * samplesPerUI);
+    const vCtle = sampleLin(pAfterCTLE, peakCtleIdx + k * samplesPerUI);
+    const vFfe = sampleLin(pAfterFFE, peakFfeIdx + k * samplesPerUI);
+    const vDfe = (rxCfg.dfeEnabled && k >= 1 && k <= solved.dfeTaps.length)
+      ? (vFfe - solved.dfeTaps[k - 1] * pAfterFFE[peakFfeIdx])
+      : vFfe;
+    cursorComparison.push({ k, vIn, vCtle, vFfe, vDfe });
+  }
+
+  return {
+    ctleObj,
+    hRxFilter,
+    hCTLE,
+    hFrontEnd,
+    hPostCTLE,
+    hRxFFE,
+    hTotalLin,
+    pAfterCTLE,
+    pAfterFFE,
+    pAfterDFE,
+    peakCtleIdx,
+    peakFfeIdx,
+    peakFfeTimePs: peakFfeIdx * dtPs,
+    ctleDcDb,
+    ctleNyqDb,
+    ctleBoostDb,
+    snrInputDb,
+    snrAfterCtleDb,
+    eyeWidthUI,
+    cursorComparison,
+    ...solved,
+  };
+}
+
+/**
+ * Sweep IEEE 802.3dj CTLE (g1 in [-20..0 dB], g2 in [-6..0 dB]) jointly with Automatic RX FFE + DFE
+ * to find the global maximum COM operating point!
+ */
+export function optimizeRxCTLE8023dj(freqSim, tdTx, txCfg, rxCfg) {
+  let bestCom = -999;
+  let bestG1 = rxCfg.g1Db;
+  let bestG2 = rxCfg.g2Db;
+  const g1List = [0, -2, -4, -6, -8, -10, -12, -14, -16, -18, -20];
+  const g2List = [0, -2, -4, -6];
+
+  for (const g1 of g1List) {
+    for (const g2 of g2List) {
+      const cand = computeRxEqualization8023dj(freqSim, tdTx, txCfg, { ...rxCfg, ctleEnabled: true, g1Db: g1, g2Db: g2 });
+      if (cand.comDb > bestCom) {
+        bestCom = cand.comDb;
+        bestG1 = g1;
+        bestG2 = g2;
+      }
+    }
+  }
+  // Fine 1 dB refinement around best (g1, g2)
+  for (let dg1 = -1; dg1 <= 1; dg1++) {
+    for (let dg2 = -1; dg2 <= 1; dg2++) {
+      const g1 = Math.max(-20, Math.min(0, bestG1 + dg1));
+      const g2 = Math.max(-6, Math.min(0, bestG2 + dg2));
+      const cand = computeRxEqualization8023dj(freqSim, tdTx, txCfg, { ...rxCfg, ctleEnabled: true, g1Db: g1, g2Db: g2 });
+      if (cand.comDb > bestCom) {
+        bestCom = cand.comDb;
+        bestG1 = g1;
+        bestG2 = g2;
+      }
+    }
+  }
+  return { g1Db: bestG1, g2Db: bestG2, comDb: bestCom };
+}
+
+/**
+ * Generate Post-RX Eye Diagram traces with true symbol-by-symbol nonlinear DFE feedback subtraction
+ * plus Gaussian receiver noise scaled by Post-EQ RMS noise!
+ */
+export function generateRxDFEEyeTraces(pAfterFFE, peakIdx, samplesPerUI, dfeTaps, dfeEnabled, modulation, txSwingMv, postNoiseRmsMv = 3.0, numUI = 140) {
+  const ptsPer2UI = 84;
+  const traces = [];
+  const halfSwing = txSwingMv * 0.5;
+  const symbols = new Float64Array(numUI + 48);
+  let lfsr = 0x5A3F1;
+  const nextBit = () => {
+    const bit = ((lfsr >> 0) ^ (lfsr >> 2) ^ (lfsr >> 3) ^ (lfsr >> 5)) & 1;
+    lfsr = (lfsr >> 1) | (bit << 18);
+    return bit;
+  };
+  for (let i = 0; i < symbols.length; i++) {
+    if (modulation === 'PAM4') {
+      const lvl = (nextBit() << 1) | nextBit();
+      symbols[i] = lvl === 0 ? -1 : lvl === 1 ? -1 / 3 : lvl === 2 ? 1 / 3 : 1;
+    } else {
+      symbols[i] = nextBit() ? 1 : -1;
+    }
+  }
+
+  const sampleLin = (idxF) => {
+    const i0 = Math.floor(idxF);
+    if (i0 < 0 || i0 >= pAfterFFE.length - 1) return 0;
+    const f = idxF - i0;
+    return pAfterFFE[i0] * (1 - f) + pAfterFFE[i0 + 1] * f;
+  };
+
+  const kMin = -10, kMax = 28, kLen = kMax - kMin + 1;
+  const yMain = pAfterFFE[peakIdx] || 1e-4;
+  const nDfe = dfeEnabled ? dfeTaps.length : 0;
+
+  const kernel = Array.from({ length: ptsPer2UI }, (_, s) => {
+    const phaseUI = -1.0 + (2.0 * s) / (ptsPer2UI - 1);
+    const row = new Float64Array(kLen);
+    for (let ki = 0; ki < kLen; ki++) {
+      row[ki] = sampleLin(peakIdx + (phaseUI - (kMin + ki)) * samplesPerUI);
+    }
+    return row;
+  });
+
+  // Deterministic pseudo-Gaussian noise for clean repeatable eye plots
+  let nSeed = 1337;
+  const randNorm = () => {
+    const u1 = ((nSeed = (nSeed * 16807) % 2147483647) / 2147483647);
+    const u2 = ((nSeed = (nSeed * 16807) % 2147483647) / 2147483647);
+    return Math.sqrt(-2 * Math.log(Math.max(1e-9, u1))) * Math.cos(2 * Math.PI * u2);
+  };
+
+  for (let sym = 20; sym < 20 + numUI; sym += 2) {
+    const trace = new Float32Array(ptsPer2UI);
+    for (let s = 0; s < ptsPer2UI; s++) {
+      const phaseUI = -1.0 + (2.0 * s) / (ptsPer2UI - 1);
+      const kRow = kernel[s];
+      let v = 0;
+      for (let ki = 0; ki < kLen; ki++) {
+        v += symbols[sym + kMin + ki] * kRow[ki];
+      }
+      // Nonlinear DFE subtraction using decided symbols for the active symbol interval
+      if (nDfe > 0) {
+        const activeSymOffset = Math.round(phaseUI); // -1, 0, or +1
+        for (let d = 1; d <= nDfe; d++) {
+          const pastSym = symbols[sym + activeSymOffset - d];
+          v -= dfeTaps[d - 1] * yMain * pastSym;
+        }
+      }
+      // Add subtle scaled post-EQ thermal/ADC noise
+      trace[s] = v * halfSwing + randNorm() * postNoiseRmsMv * 0.45;
+    }
+    traces.push(trace);
+  }
+  return { traces, ptsPer2UI };
+}

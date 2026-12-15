@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HFSS-3D SI Studio — 3D High-Speed EM & Channel Simulator</title>
-  <meta name="description" content="HFSS-3D SI Studio: 3D High-Speed Electromagnetic & Channel Simulator with Touchstone (.s1p/.s2p/.s4p) import, 11-tap TX FFE (4 pre + main + 6 post), Channel Impulse Response, S-Parameters, TDR, and PAM4/NRZ Eye Diagrams." />
+  <meta name="description" content="HFSS-3D SI Studio: 3D High-Speed Electromagnetic & Channel Simulator with Touchstone (.s1p/.s2p/.s4p) import, 11-tap TX FFE, Channel Impulse Response, and IEEE 802.3dj Receiver Equalization (CTLE, Auto-Solved RX FFE, DFE)." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='14' fill='white'%3EEM%3C/text%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -87,12 +87,24 @@
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
   <!-- Top Engineering Workstation Header -->
   <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-    <div class="flex items-center gap-2.5 min-w-0">
-      <div class="w-7 h-7 rounded bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-mono font-bold text-xs shrink-0" aria-hidden="true">EM</div>
-      <div class="min-w-0">
-        <h1 class="text-sm font-semibold tracking-tight truncate leading-tight">HFSS-3D SI Studio</h1>
-        <p class="text-xs text-[var(--muted-foreground)] truncate leading-tight">3D High-Speed EM · Touchstone Cascade · 11-Tap TX FFE · Impulse Response</p>
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-7 h-7 rounded bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-mono font-bold text-xs shrink-0" aria-hidden="true">EM</div>
+        <div class="min-w-0">
+          <h1 class="text-sm font-semibold tracking-tight truncate leading-tight">HFSS-3D SI Studio</h1>
+          <p class="text-xs text-[var(--muted-foreground)] truncate leading-tight">3D EM · Touchstone · TX FFE · IEEE 802.3dj RX EQ</p>
+        </div>
       </div>
+
+      <!-- Top-Level Page Navigation -->
+      <nav aria-label="Simulator pages" class="flex items-center rounded-md border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs font-medium shrink-0">
+        <button data-page="channel" class="page-nav-btn px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+          3D EM &amp; Channel
+        </button>
+        <button data-page="rxeq" class="page-nav-btn px-2.5 py-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+          RX EQ (IEEE 802.3dj)
+        </button>
+      </nav>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
@@ -101,6 +113,7 @@
         <select id="presetSelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none">
           <option value="56g_pam4">56G PAM4 Backplane + Connector</option>
           <option value="112g_pam4">112G PAM4 Ultra-Low-Loss (Megtron-6)</option>
+          <option value="200g_8023dj">IEEE 802.3dj 212.5G PAM4 (106.25 GBd)</option>
           <option value="pcie5_nrz">PCIe Gen5 32 GT/s NRZ (FR-4)</option>
           <option value="via_stub">Via Stub Resonance (60 mil Unbackdrilled)</option>
         </select>
@@ -131,6 +144,8 @@
     </div>
   </header>
 
+  <!-- ==================== PAGE 1: 3D EM & CHANNEL ==================== -->
+  <div id="page-channel" class="flex-1 flex flex-col min-w-0">
   <!-- Engineering KPI Telemetry Bar -->
   <section class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-1.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
     <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
@@ -434,6 +449,282 @@
       </div>
     </section>
   </main>
+  </div><!-- /#page-channel -->
+
+  <!-- ==================== PAGE 2: IEEE 802.3dj RECEIVER EQUALIZATION ==================== -->
+  <div id="page-rxeq" class="hidden flex-1 flex flex-col min-w-0">
+    <!-- IEEE 802.3dj Signal Chain Architecture & KPI Strip -->
+    <section class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-2 space-y-2 text-xs">
+      <!-- Live Architecture Flow -->
+      <div class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+        <div class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)]">
+          <span class="text-[var(--muted-foreground)]">1. TX + 3D Channel:</span>
+          <strong id="rxFlowIn" class="ml-1">SNR -- dB</strong>
+        </div>
+        <span class="text-[var(--muted-foreground)]">→</span>
+        <div class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)]">
+          <span class="text-[var(--muted-foreground)]">2. H<sub>r</sub> + 2-Stage CTLE:</span>
+          <strong id="rxFlowCtle" class="ml-1">g1/g2 --</strong>
+        </div>
+        <span class="text-[var(--muted-foreground)]">→</span>
+        <div class="px-2 py-1 rounded bg-[var(--secondary)] border border-[var(--primary)]">
+          <span class="text-[var(--muted-foreground)]">3. Auto RX FFE (DSP):</span>
+          <strong id="rxFlowFfe" class="ml-1">-- taps (AUTO)</strong>
+        </div>
+        <span class="text-[var(--muted-foreground)]">→</span>
+        <div class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)]">
+          <span class="text-[var(--muted-foreground)]">4. RX DFE:</span>
+          <strong id="rxFlowDfe" class="ml-1">b1=--</strong>
+        </div>
+        <span class="text-[var(--muted-foreground)]">→</span>
+        <div class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)]">
+          <span class="text-[var(--muted-foreground)]">5. Slicer:</span>
+          <strong id="rxFlowOut" class="ml-1 text-[var(--success)]">COM -- dB</strong>
+        </div>
+      </div>
+
+      <!-- IEEE 802.3dj Receiver KPIs -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+          <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+            <span>COM (802.3dj)</span>
+            <span id="rxKpiComBadge" class="font-mono text-[10px] px-1 rounded border border-[var(--border)]">--</span>
+          </div>
+          <div class="font-mono font-semibold tabular-nums text-sm"><span id="rxKpiCom">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">dB (≥3.0)</span></div>
+        </div>
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+          <div class="text-[var(--muted-foreground)]">RX SNR (In → Post-EQ)</div>
+          <div class="font-mono font-semibold tabular-nums text-sm"><span id="rxKpiSnrIn">--</span> → <span id="rxKpiSnrOut" class="text-[var(--success)]">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">dB</span></div>
+        </div>
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+          <div class="text-[var(--muted-foreground)]">VEO / VEC</div>
+          <div class="font-mono font-semibold tabular-nums text-sm"><span id="rxKpiVeo">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">mV / <span id="rxKpiVec">--</span> dB</span></div>
+        </div>
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+          <div class="text-[var(--muted-foreground)]">CTLE Nyq Boost</div>
+          <div class="font-mono font-semibold tabular-nums text-sm"><span id="rxKpiCtleBoost">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">dB (<span id="rxKpiCtleG">--</span>)</span></div>
+        </div>
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+          <div class="text-[var(--muted-foreground)]">Auto RX FFE / NEF</div>
+          <div class="font-mono font-semibold tabular-nums text-sm"><span id="rxKpiFfeCount">--</span>T <span class="text-xs font-normal text-[var(--muted-foreground)]">· NEF <span id="rxKpiNef">--</span> dB</span></div>
+        </div>
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+          <div class="text-[var(--muted-foreground)]">DFE b<sub>1</sub> / Eye Width</div>
+          <div class="font-mono font-semibold tabular-nums text-sm"><span id="rxKpiDfeB1">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">· <span id="rxKpiEW">--</span> UI</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Page 2 Main Workbench Grid -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 p-2.5 min-w-0">
+      <!-- Left Column: IEEE 802.3dj Receiver EQ Controls -->
+      <aside class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-3 overflow-y-auto custom-scroll min-w-0">
+        <!-- Profile & Global Auto-Optimize -->
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">IEEE 802.3dj RX Profile</span>
+            <span id="rxLinkRateBadge" class="font-mono text-[11px] text-[var(--muted-foreground)]">-- Gbps</span>
+          </div>
+          <select id="rxPresetSelect" class="w-full bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1.5 text-xs">
+            <option value="kr_cr_200g">IEEE 802.3dj KR/CR (15+8F Auto FFE, 1-Tap DFE ≤0.50)</option>
+            <option value="c2m_tdecq">IEEE 802.3dj C2M / TDECQ (15T Auto FFE, 1-Tap DFE ≤0.30)</option>
+            <option value="heavy_dsp">IEEE 802.3dj Heavy DSP (24+8F Auto FFE, 4-Tap DFE)</option>
+          </select>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <button id="btnRxAutoOpt" class="px-2.5 py-1.5 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+              Auto-Optimize CTLE+FFE+DFE
+            </button>
+            <button id="btnRxLoad200G" class="px-2.5 py-1.5 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
+              Load 212.5G (106.25 GBd)
+            </button>
+          </div>
+        </div>
+
+        <!-- 1. Analog Front-End & 2-Stage CTLE -->
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between border-b border-[var(--border)] pb-1.5">
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">1. Analog Filter &amp; 2-Stage CTLE</span>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="rxCtleEnabled" type="checkbox" checked class="accent-[var(--primary)]" />
+              <span>Enabled</span>
+            </label>
+          </div>
+          <label class="block space-y-0.5">
+            <span class="text-[11px] text-[var(--muted-foreground)]">CTLE Pole/Zero Table</span>
+            <select id="rxCtleMode" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs">
+              <option value="8023dj_std">802.3dj Annex 176A (fz1=fb/2.5, fp1=fb/2.5, fp2=fb)</option>
+              <option value="8023dj_alt">802.3dj Table 178-13 Alt (fz1=fb/4.23, fp1=fb/1.90)</option>
+            </select>
+          </label>
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-[var(--muted-foreground)]">Stage-1 HF Gain g<sub>1</sub> (dB)</span>
+              <span id="rxG1Out" class="font-mono font-medium">-10 dB</span>
+            </div>
+            <input id="rxG1" type="range" min="-20" max="0" step="1" value="-10" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-[var(--muted-foreground)]">Stage-2 LF Shelf g<sub>2</sub> (dB)</span>
+              <span id="rxG2Out" class="font-mono font-medium">-3 dB</span>
+            </div>
+            <input id="rxG2" type="range" min="-6" max="0" step="1" value="-3" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">Rx BW f<sub>r</sub>/f<sub>b</sub></span>
+                <span id="rxFrOut" class="font-mono">0.556</span>
+              </div>
+              <input id="rxFrRatio" type="range" min="0.45" max="0.75" step="0.01" value="0.556" class="w-full accent-[var(--primary)]" />
+            </div>
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">ADC ENOB</span>
+                <span id="rxEnobOut" class="font-mono">6.5 bit</span>
+              </div>
+              <input id="rxAdcEnob" type="range" min="4.5" max="9.0" step="0.5" value="6.5" class="w-full accent-[var(--primary)]" />
+            </div>
+          </div>
+          <div class="space-y-0.5">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-[var(--muted-foreground)]">Front-End Thermal Noise (mVrms)</span>
+              <span id="rxNoiseOut" class="font-mono">3.2 mV</span>
+            </div>
+            <input id="rxNoiseMv" type="range" min="0.5" max="10.0" step="0.2" value="3.2" class="w-full accent-[var(--primary)]" />
+          </div>
+        </div>
+
+        <!-- 2. Automatic Receiver DSP FFE -->
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between border-b border-[var(--border)] pb-1.5">
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">2. Receiver FFE (Auto-Found)</span>
+            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--secondary)] border border-[var(--primary)] text-[var(--foreground)]">AUTO MMSE</span>
+          </div>
+          <p class="text-[11px] text-[var(--muted-foreground)] leading-snug">
+            Tap weights are automatically solved by the receiver via colored-noise Wiener-Hopf MMSE jointly with DFE &amp; CTLE.
+          </p>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">Pre-Taps (d<sub>w</sub>)</span>
+                <span id="rxFfePreOut" class="font-mono font-medium">5</span>
+              </div>
+              <input id="rxFfePre" type="range" min="1" max="8" step="1" value="5" class="w-full accent-[var(--primary)]" />
+            </div>
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">Fixed Post-Taps</span>
+                <span id="rxFfePostOut" class="font-mono font-medium">9</span>
+              </div>
+              <input id="rxFfePost" type="range" min="4" max="20" step="1" value="9" class="w-full accent-[var(--primary)]" />
+            </div>
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">Float Banks (×4)</span>
+                <span id="rxFloatBanksOut" class="font-mono font-medium">2</span>
+              </div>
+              <input id="rxFloatBanks" type="range" min="0" max="3" step="1" value="2" class="w-full accent-[var(--primary)]" />
+            </div>
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">Limit w<sub>max</sub></span>
+                <span id="rxWmaxOut" class="font-mono font-medium">1.50</span>
+              </div>
+              <input id="rxWmax" type="range" min="0.5" max="2.5" step="0.1" value="1.5" class="w-full accent-[var(--primary)]" />
+            </div>
+          </div>
+          <div id="rxFloatInfo" class="font-mono text-[11px] text-[var(--muted-foreground)] bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1">
+            Floating reflection banks: detecting...
+          </div>
+        </div>
+
+        <!-- 3. Decision Feedback Equalizer (DFE) -->
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between border-b border-[var(--border)] pb-1.5">
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">3. Decision Feedback EQ (DFE)</span>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="rxDfeEnabled" type="checkbox" checked class="accent-[var(--primary)]" />
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="space-y-0.5">
+              <span class="text-[11px] text-[var(--muted-foreground)]">DFE Tap Count N<sub>b</sub></span>
+              <select id="rxDfeTaps" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 font-mono text-xs">
+                <option value="1" selected>1 Tap (802.3dj Std)</option>
+                <option value="2">2 Taps</option>
+                <option value="4">4 Taps</option>
+                <option value="8">8 Taps</option>
+              </select>
+            </label>
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">Max |b<sub>k</sub>| (b<sub>max</sub>)</span>
+                <span id="rxDfeBmaxOut" class="font-mono font-medium">0.50</span>
+              </div>
+              <input id="rxDfeBmax" type="range" min="0.10" max="0.85" step="0.05" value="0.50" class="w-full accent-[var(--primary)]" />
+            </div>
+          </div>
+          <label class="flex items-center gap-1.5 cursor-pointer text-[11px]">
+            <input id="rxDfeAuto" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span>Jointly Auto-Adapt DFE with RX FFE (IEEE 802.3dj MMSE)</span>
+          </label>
+          <div id="rxDfeManualBox" class="hidden space-y-1 pt-1"></div>
+        </div>
+      </aside>
+
+      <!-- Right Column: 4-Panel IEEE 802.3dj Receiver Scientific Visualizations -->
+      <section class="lg:col-span-8 grid grid-cols-1 xl:grid-cols-2 gap-2.5 min-w-0 content-start">
+        <!-- Chart 1: Frequency-Domain Equalization Transfer -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col">
+          <div class="px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between text-xs">
+            <span class="font-semibold">Frequency-Domain Transfer (Channel · CTLE · Auto FFE)</span>
+            <span id="rxFreqSubtitle" class="font-mono text-[11px] text-[var(--muted-foreground)]">dB vs GHz</span>
+          </div>
+          <div class="p-2" style="height: 245px;">
+            <canvas id="rxFreqCanvas" class="w-full h-full rounded border border-[var(--border)]"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Pulse Response Progression across RX Stages -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col">
+          <div class="px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between text-xs">
+            <span class="font-semibold">Pulse Response p(t): Input → CTLE → Auto FFE → DFE</span>
+            <span class="font-mono text-[11px] text-[var(--muted-foreground)]">UI-Spaced Cursors</span>
+          </div>
+          <div class="p-2" style="height: 245px;">
+            <canvas id="rxPulseCanvas" class="w-full h-full rounded border border-[var(--border)]"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 3: Auto-Found RX FFE & DFE Tap Coefficients -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col">
+          <div class="px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between text-xs">
+            <span class="font-semibold">Auto-Solved RX FFE Taps &amp; DFE Feedback Coefficients</span>
+            <span id="rxTapsSummary" class="font-mono text-[11px] text-[var(--muted-foreground)]">--</span>
+          </div>
+          <div class="p-2 space-y-2">
+            <div style="height: 175px;">
+              <canvas id="rxTapsCanvas" class="w-full h-full rounded border border-[var(--border)]"></canvas>
+            </div>
+            <div id="rxTapsTable" class="overflow-x-auto max-h-24 custom-scroll"></div>
+          </div>
+        </div>
+
+        <!-- Chart 4: Post-RX Equalized Eye Diagram (Before vs After RX EQ) -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col">
+          <div class="px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between text-xs">
+            <span class="font-semibold">Receiver Eye: Before RX EQ vs. CTLE + Auto FFE + DFE</span>
+            <span id="rxEyeSummary" class="font-mono text-[11px] text-[var(--muted-foreground)]">--</span>
+          </div>
+          <div class="p-2" style="height: 270px;">
+            <canvas id="rxEyeCanvas" class="w-full h-full rounded border border-[var(--border)]"></canvas>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div><!-- /#page-rxeq -->
 
   <script>
   (() => {
@@ -1225,10 +1516,490 @@
     }
 
     // =========================================================================
+    // 1B. IEEE 802.3dj RECEIVER EQUALIZATION ENGINE (CTLE + AUTO FFE + DFE)
+    // =========================================================================
+    function solveLinearSystem(A, b) {
+      const n = b.length;
+      const M = A.map((row, i) => {
+        const r = new Float64Array(n + 1);
+        r.set(row);
+        r[n] = b[i];
+        return r;
+      });
+      for (let col = 0; col < n; col++) {
+        let piv = col;
+        for (let r = col + 1; r < n; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
+        if (piv !== col) { const t = M[col]; M[col] = M[piv]; M[piv] = t; }
+        const d = Math.abs(M[col][col]) < 1e-12 ? 1e-12 : M[col][col];
+        for (let r = col + 1; r < n; r++) {
+          const fac = M[r][col] / d;
+          for (let c = col; c <= n; c++) M[r][c] -= fac * M[col][c];
+        }
+      }
+      const x = new Float64Array(n);
+      for (let r = n - 1; r >= 0; r--) {
+        let s = M[r][n];
+        for (let c = r + 1; c < n; c++) s -= M[r][c] * x[c];
+        x[r] = s / (Math.abs(M[r][r]) < 1e-12 ? 1e-12 : M[r][r]);
+      }
+      return x;
+    }
+
+    const IEEE8023DJ_RX_PRESETS = {
+      kr_cr_200g: {
+        name: 'IEEE 802.3dj KR/CR (200G/lane, 106.25 GBd)',
+        ctleEnabled: true, ctleMode: '8023dj_std', g1Db: -6, g2Db: -1, frRatio: 0.556,
+        ffePreTaps: 5, ffePostTaps: 9, floatBanks: 2, floatTapsPerBank: 4, floatMaxUI: 50, wMax: 1.5,
+        dfeEnabled: true, dfeTaps: 1, dfeBMax: 0.50, dfeAuto: true,
+        dfeManualB: [0.25, 0, 0, 0, 0, 0, 0, 0], noisePsdMvRms: 3.2, adcEnob: 6.5,
+      },
+      c2m_tdecq: {
+        name: 'IEEE 802.3dj C2M / TDECQ (15-Tap Auto FFE + 1-Tap DFE)',
+        ctleEnabled: true, ctleMode: '8023dj_alt', g1Db: -6, g2Db: -2, frRatio: 0.556,
+        ffePreTaps: 4, ffePostTaps: 10, floatBanks: 0, floatTapsPerBank: 4, floatMaxUI: 50, wMax: 1.2,
+        dfeEnabled: true, dfeTaps: 1, dfeBMax: 0.30, dfeAuto: true,
+        dfeManualB: [0.20, 0, 0, 0, 0, 0, 0, 0], noisePsdMvRms: 3.0, adcEnob: 6.8,
+      },
+      heavy_dsp: {
+        name: 'IEEE 802.3dj Heavy DSP (24-Tap Auto FFE + 4-Tap DFE)',
+        ctleEnabled: true, ctleMode: '8023dj_std', g1Db: -8, g2Db: -2, frRatio: 0.58,
+        ffePreTaps: 6, ffePostTaps: 17, floatBanks: 2, floatTapsPerBank: 4, floatMaxUI: 50, wMax: 1.8,
+        dfeEnabled: true, dfeTaps: 4, dfeBMax: 0.55, dfeAuto: true,
+        dfeManualB: [0.30, 0.12, 0.06, 0.03, 0, 0, 0, 0], noisePsdMvRms: 3.2, adcEnob: 6.5,
+      },
+    };
+
+    function computeRxCTLEAndFilter(freqsHz, baudHz, rxCfg) {
+      const { ctleEnabled = true, ctleMode = '8023dj_std', g1Db = -6, g2Db = -1, frRatio = 0.556 } = rxCfg;
+      const fb = Math.max(1e9, baudHz);
+      const fr = Math.max(0.25, frRatio) * fb;
+      let fz1, fp1, fp2, fz2, fp3;
+      if (ctleMode === '8023dj_alt') {
+        fz1 = fb / 4.233; fp1 = fb / 1.8973; fp2 = fb / 2.6562; fz2 = fb / 80; fp3 = fb / 80;
+      } else {
+        fz1 = fb / 2.5; fp1 = fb / 2.5; fp2 = fb; fz2 = fb / 80; fp3 = fb / 80;
+      }
+      const g1Lin = Math.pow(10, g1Db / 20);
+      const g2Lin = Math.pow(10, g2Db / 20);
+      const n = freqsHz.length;
+      const hRxFilter = new Array(n), hCTLE = new Array(n), hFrontEnd = new Array(n);
+      const kBessel = 2.11391767;
+      for (let i = 0; i < n; i++) {
+        const f = freqsHz[i];
+        const u = (f / fr) * kBessel;
+        const u2 = u * u, u3 = u2 * u, u4 = u2 * u2;
+        const hr = cDiv(C(1, 0), C((105 - 45 * u2 + u4) / 105, (105 * u - 10 * u3) / 105));
+        hRxFilter[i] = hr;
+        let hc = C(1, 0);
+        if (ctleEnabled) {
+          hc = cDiv(cMul(C(g1Lin, f / fz1), C(g2Lin, f / fz2)), cMul(cMul(C(1, f / fp1), C(1, f / fp2)), C(1, f / fp3)));
+        }
+        hCTLE[i] = hc;
+        hFrontEnd[i] = cMul(hr, hc);
+      }
+      return { hRxFilter, hCTLE, hFrontEnd, fz1, fp1, fp2, fz2, fp3, fr };
+    }
+
+    function solveAutoRxFFEDFE(pIn, peakIdx, samplesPerUI, hFrontEnd, freqsHz, df, uiSec, modulation, txSwingMv, rxCfg) {
+      const {
+        ffePreTaps = 5, ffePostTaps = 9, floatBanks = 0, floatTapsPerBank = 4, floatMaxUI = 50,
+        wMax = 1.5, dfeEnabled = true, dfeTaps = 1, dfeBMax = 0.50, dfeAuto = true,
+        dfeManualB = [], noisePsdMvRms = 3.2, adcEnob = 6.5,
+      } = rxCfg;
+      const nPre = Math.max(0, Math.min(8, ffePreTaps));
+      const nPost = Math.max(1, Math.min(24, ffePostTaps));
+      const nDfe = dfeEnabled ? Math.max(0, Math.min(8, dfeTaps)) : 0;
+      const sampleLin = (arr, idxF) => {
+        const i0 = Math.floor(idxF);
+        if (i0 < 0 || i0 >= arr.length - 1) return 0;
+        const f = idxF - i0;
+        return arr[i0] * (1 - f) + arr[i0 + 1] * f;
+      };
+      const sigmaX2 = modulation === 'PAM4' ? 5 / 9 : 1.0;
+      const halfSwing = txSwingMv * 0.5;
+      const nFreq = freqsHz.length - 1;
+      const nyqHz = 0.5 / uiSec;
+      let psdWhiteSum = 0, psdColoredSum = 0;
+      for (let i = 0; i <= nFreq; i++) {
+        const wt = (i === 0 || i === nFreq) ? 0.5 : 1.0;
+        psdColoredSum += wt * (cAbs(hFrontEnd[i]) ** 2);
+        if (freqsHz[i] <= nyqHz) psdWhiteSum += wt;
+      }
+      const ctleNoiseGain2 = psdColoredSum / Math.max(1, psdWhiteSum);
+
+      let adcPeakEnvelope = 0;
+      for (let k = -12; k <= 28; k++) adcPeakEnvelope += Math.abs(sampleLin(pIn, peakIdx + k * samplesPerUI));
+      const adcFullScaleNorm = Math.max(0.08, 1.15 * adcPeakEnvelope);
+      const sigmaAdcNorm = adcFullScaleNorm / (Math.sqrt(12) * Math.pow(2, Math.max(4, adcEnob)));
+      const sigmaThermalNorm = noisePsdMvRms / Math.max(50, halfSwing);
+      const baseNoiseVar = sigmaThermalNorm * sigmaThermalNorm;
+      const adcNoiseVar = sigmaAdcNorm * sigmaAdcNorm;
+
+      const maxLag = Math.max(floatMaxUI + 12, nPre + nPost + 12);
+      const rNN = new Float64Array(maxLag + 1);
+      for (let lag = 0; lag <= maxLag; lag++) {
+        let acc = 0;
+        for (let i = 0; i <= nFreq; i++) {
+          const wt = (i === 0 || i === nFreq) ? 0.5 : 1.0;
+          acc += wt * (cAbs(hFrontEnd[i]) ** 2) * Math.cos(2 * Math.PI * freqsHz[i] * lag * uiSec);
+        }
+        rNN[lag] = (acc / Math.max(1, psdWhiteSum)) * baseNoiseVar + (lag === 0 ? adcNoiseVar : 0);
+      }
+
+      const mMin = -Math.max(14, nPre + 8);
+      const mMax = Math.max(floatMaxUI + 8, nPost + 24);
+      const nRows = mMax - mMin + 1;
+
+      const runWienerSolve = (tapLags, bVec, freeDfeRows = false) => {
+        const M = tapLags.length;
+        const P = Array.from({ length: nRows }, () => new Float64Array(M));
+        const target = new Float64Array(nRows);
+        const rowActive = new Uint8Array(nRows);
+        for (let r = 0; r < nRows; r++) {
+          const m = mMin + r;
+          const isDfeRow = nDfe > 0 && m >= 1 && m <= nDfe;
+          rowActive[r] = (freeDfeRows && isDfeRow) ? 0 : 1;
+          target[r] = m === 0 ? 1.0 : (isDfeRow && !freeDfeRows ? (bVec[m - 1] || 0) : 0.0);
+          for (let j = 0; j < M; j++) P[r][j] = sampleLin(pIn, peakIdx + (m - tapLags[j]) * samplesPerUI);
+        }
+        const A = Array.from({ length: M }, () => new Float64Array(M));
+        const rhs = new Float64Array(M);
+        for (let i = 0; i < M; i++) {
+          for (let j = 0; j < M; j++) {
+            let s = 0;
+            for (let r = 0; r < nRows; r++) if (rowActive[r]) s += P[r][i] * P[r][j];
+            const ld = Math.abs(tapLags[i] - tapLags[j]);
+            A[i][j] = s + (ld <= maxLag ? rNN[ld] : 0) / sigmaX2 + (i === j ? 1e-6 : 0);
+          }
+          let sb = 0;
+          for (let r = 0; r < nRows; r++) if (rowActive[r]) sb += P[r][i] * target[r];
+          rhs[i] = sb;
+        }
+        const w = solveLinearSystem(A, rhs);
+        const pPeak = Math.max(1e-4, Math.abs(pIn[peakIdx]));
+        const y = new Float64Array(nRows);
+        for (let r = 0; r < nRows; r++) {
+          let s = 0;
+          for (let j = 0; j < M; j++) s += P[r][j] * w[j];
+          y[r] = s;
+        }
+        const yMain = y[-mMin];
+        const mainTapIdx = tapLags.indexOf(0);
+        const scaleGain = Math.abs(yMain) > 1e-6 ? (pPeak / yMain) : 1.0;
+        for (let j = 0; j < M; j++) w[j] *= scaleGain;
+        const w0 = mainTapIdx >= 0 && Math.abs(w[mainTapIdx]) > 1e-6 ? Math.abs(w[mainTapIdx]) : 1.0;
+        for (let j = 0; j < M; j++) {
+          if (j === mainTapIdx) continue;
+          const lim = wMax * w0;
+          if (w[j] > lim) w[j] = lim;
+          if (w[j] < -lim) w[j] = -lim;
+        }
+        for (let r = 0; r < nRows; r++) {
+          let s = 0;
+          for (let j = 0; j < M; j++) s += P[r][j] * w[j];
+          y[r] = s;
+        }
+        return { w, y, w0 };
+      };
+
+      const fixedLags = [];
+      for (let k = -nPre; k <= nPost; k++) fixedLags.push(k);
+      const floatLags = [], floatBankLocations = [];
+      if (floatBanks > 0 && floatMaxUI > nPost + floatTapsPerBank) {
+        const prelim = runWienerSolve(fixedLags, new Float64Array(nDfe), nDfe > 0 && dfeAuto);
+        const used = new Set(fixedLags);
+        for (let bank = 0; bank < floatBanks; bank++) {
+          let bestStart = -1, bestEnergy = 0;
+          for (let start = nPost + 1; start <= floatMaxUI - floatTapsPerBank + 1; start++) {
+            let overlap = false, energy = 0;
+            for (let t = 0; t < floatTapsPerBank; t++) {
+              const lag = start + t;
+              if (used.has(lag)) { overlap = true; break; }
+              const rIdx = lag - mMin;
+              if (rIdx >= 0 && rIdx < nRows) energy += prelim.y[rIdx] * prelim.y[rIdx];
+            }
+            if (!overlap && energy > bestEnergy) { bestEnergy = energy; bestStart = start; }
+          }
+          if (bestStart > 0) {
+            floatBankLocations.push({ bank: bank + 1, startUI: bestStart, endUI: bestStart + floatTapsPerBank - 1, energy: bestEnergy });
+            for (let t = 0; t < floatTapsPerBank; t++) { used.add(bestStart + t); floatLags.push(bestStart + t); }
+          }
+        }
+      }
+
+      const allLags = [...fixedLags, ...floatLags].sort((a, b) => a - b);
+      const bVec = new Float64Array(nDfe);
+      let res;
+      if (nDfe === 0) {
+        res = runWienerSolve(allLags, bVec, false);
+      } else if (!dfeAuto) {
+        for (let k = 0; k < nDfe; k++) bVec[k] = Math.max(-dfeBMax, Math.min(dfeBMax, dfeManualB[k] || 0));
+        res = runWienerSolve(allLags, bVec, false);
+      } else {
+        res = runWienerSolve(allLags, bVec, true);
+        const y0 = Math.max(1e-6, res.y[-mMin]);
+        let clipped = false;
+        for (let k = 0; k < nDfe; k++) {
+          const rawB = res.y[-mMin + 1 + k] / y0;
+          const clB = Math.max(-dfeBMax, Math.min(dfeBMax, rawB));
+          if (Math.abs(clB - rawB) > 1e-5) clipped = true;
+          bVec[k] = clB;
+        }
+        if (clipped) {
+          res = runWienerSolve(allLags, bVec, false);
+          const y0b = Math.max(1e-6, res.y[-mMin]);
+          for (let k = 0; k < nDfe; k++) bVec[k] = Math.max(-dfeBMax, Math.min(dfeBMax, res.y[-mMin + 1 + k] / y0b));
+        }
+      }
+
+      const { w, y } = res;
+      const mainTapIdx = allLags.indexOf(0);
+      const wMain = mainTapIdx >= 0 && Math.abs(w[mainTapIdx]) > 1e-9 ? w[mainTapIdx] : 1.0;
+      const floatSet = new Set(floatLags);
+      const ffeTaps = allLags.map((k, i) => ({ k, w: w[i], wNorm: w[i] / wMain, isFloat: floatSet.has(k), isMain: k === 0 }));
+
+      let noiseVarEq = 0;
+      for (let i = 0; i < allLags.length; i++) {
+        for (let j = 0; j < allLags.length; j++) {
+          const ld = Math.abs(allLags[i] - allLags[j]);
+          noiseVarEq += w[i] * w[j] * (ld <= maxLag ? rNN[ld] : 0);
+        }
+      }
+      const yMain = Math.max(1e-6, y[-mMin]);
+      const totalBaseVar = baseNoiseVar + adcNoiseVar;
+      const nefDb = 10 * Math.log10(Math.max(1e-4, noiseVarEq / Math.max(1e-12, totalBaseVar * (wMain * wMain))));
+      const postNoiseRmsMv = Math.sqrt(Math.max(0, noiseVarEq)) * halfSwing;
+
+      let isiVarBeforeDfe = 0, isiPeakBeforeDfe = 0, isiVarAfterDfe = 0, isiPeakAfterDfe = 0;
+      const dfeTapsActual = Array.from(bVec);
+      for (let r = 0; r < nRows; r++) {
+        const m = mMin + r;
+        if (m === 0) continue;
+        const valB = y[r];
+        isiVarBeforeDfe += sigmaX2 * valB * valB;
+        isiPeakBeforeDfe += Math.abs(valB);
+        const valA = (nDfe > 0 && m >= 1 && m <= nDfe) ? (valB - dfeTapsActual[m - 1] * yMain) : valB;
+        isiVarAfterDfe += sigmaX2 * valA * valA;
+        isiPeakAfterDfe += Math.abs(valA);
+      }
+
+      const levelDiv = modulation === 'PAM4' ? 3 : 1;
+      const sigAmpNorm = yMain / levelDiv;
+      const sigAmpMv = sigAmpNorm * halfSwing;
+      const slopeEst = Math.abs(sampleLin(pIn, peakIdx + 0.15 * samplesPerUI) - sampleLin(pIn, peakIdx - 0.15 * samplesPerUI)) / 0.3;
+      const jitterVar = 0.012 * 0.012 * slopeEst * slopeEst * sigmaX2;
+
+      const snrPreDfeDb = 10 * Math.log10(Math.max(1e-9, sigmaX2 * yMain * yMain) / Math.max(1e-12, noiseVarEq + isiVarBeforeDfe + jitterVar));
+      const snrPostDfeDb = 10 * Math.log10(Math.max(1e-9, sigmaX2 * yMain * yMain) / Math.max(1e-12, noiseVarEq + isiVarAfterDfe + jitterVar));
+      const qDer = 3.719;
+      const aNi = Math.sqrt(Math.pow(qDer * Math.sqrt(noiseVarEq + jitterVar), 2) + Math.pow(Math.min(isiPeakAfterDfe, qDer * Math.sqrt(isiVarAfterDfe)), 2));
+      const comDb = 20 * Math.log10(Math.max(1e-6, sigAmpNorm) / Math.max(1e-6, aNi));
+      const veoMv = Math.max(0, 2 * (sigAmpNorm - aNi) * halfSwing);
+      const vecDb = veoMv > 0.1 ? 20 * Math.log10(Math.max(1.0, (2 * sigAmpMv) / veoMv)) : 30.0;
+
+      return {
+        ffeTaps, floatBankLocations, dfeTaps: dfeTapsActual, yMain, sigAmpMv, postNoiseRmsMv,
+        nefDb, ctleNoiseGainDb: 10 * Math.log10(Math.max(1e-4, ctleNoiseGain2)),
+        isiPeakBeforeDfe, isiPeakAfterDfe, snrPreDfeDb, snrPostDfeDb, comDb, veoMv, vecDb, wMain,
+      };
+    }
+
+    function computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxCfg) {
+      const { freqsHz, df, nFreq } = freqSim;
+      const { nFFT, dt, dtPs, uiSec, baudGHz, samplesPerUI, s21EqArr } = tdTx;
+      const { modulation, riseTimePs, txSwingMv, windowType = 'tukey' } = txCfg;
+      const baudHz = baudGHz * 1e9;
+      const ctleObj = computeRxCTLEAndFilter(freqsHz, baudHz, rxCfg);
+      const { hRxFilter, hCTLE, hFrontEnd } = ctleObj;
+
+      const win = new Float64Array(nFreq + 1);
+      for (let i = 0; i <= nFreq; i++) {
+        const u = i / nFreq;
+        win[i] = windowType === 'none' ? 1 : windowType === 'raised_cosine' ? 0.5 * (1 + Math.cos(Math.PI * u)) : (u <= 0.75 ? 1 : 0.5 * (1 + Math.cos(Math.PI * ((u - 0.75) / 0.25))));
+      }
+      const doPulseIFFT = (Harr) => {
+        const sigmaT = Math.max(dt, (riseTimePs * 1e-12) / 2.56);
+        const re = new Float64Array(nFFT), im = new Float64Array(nFFT);
+        for (let i = 0; i <= nFreq; i++) {
+          const f = freqsHz[i];
+          const x = Math.PI * f * uiSec;
+          const sinc = x < 1e-9 ? 1 : Math.sin(x) / x;
+          const gauss = Math.exp(-0.5 * Math.pow(2 * Math.PI * f * sigmaT, 2));
+          const prod = cMul(Harr[i], cScale(C(Math.cos(-x), Math.sin(-x)), sinc * gauss * win[i]));
+          if (i === 0 || i === nFreq) { re[i] = prod.re; im[i] = 0; }
+          else { re[i] = prod.re; im[i] = prod.im; re[nFFT - i] = prod.re; im[nFFT - i] = -prod.im; }
+        }
+        fftRadix2(re, im, true);
+        const sc = uiSec / dt;
+        for (let i = 0; i < nFFT; i++) re[i] *= sc;
+        return re;
+      };
+
+      const hPostCTLE = s21EqArr.map((s, i) => cMul(s, hFrontEnd[i]));
+      const pAfterCTLE = doPulseIFFT(hPostCTLE);
+      const maxSearch = Math.floor(nFFT * 0.65);
+      let peakCtleIdx = 0, peakCtleVal = -1;
+      for (let i = 0; i < maxSearch; i++) if (pAfterCTLE[i] > peakCtleVal) { peakCtleVal = pAfterCTLE[i]; peakCtleIdx = i; }
+
+      const solved = solveAutoRxFFEDFE(pAfterCTLE, peakCtleIdx, samplesPerUI, hFrontEnd, freqsHz, df, uiSec, modulation, txSwingMv, rxCfg);
+      const hRxFFE = new Array(nFreq + 1), hTotalLin = new Array(nFreq + 1);
+      for (let i = 0; i <= nFreq; i++) {
+        const f = freqsHz[i];
+        let sr = 0, si = 0;
+        for (const tap of solved.ffeTaps) {
+          const phi = -2 * Math.PI * f * tap.k * uiSec;
+          sr += tap.w * Math.cos(phi); si += tap.w * Math.sin(phi);
+        }
+        hRxFFE[i] = C(sr, si);
+        hTotalLin[i] = cMul(hPostCTLE[i], hRxFFE[i]);
+      }
+
+      const pAfterFFE = doPulseIFFT(hTotalLin);
+      let peakFfeIdx = peakCtleIdx, peakFfeVal = -1;
+      const loS = Math.max(0, Math.floor(peakCtleIdx - 8 * samplesPerUI));
+      const hiS = Math.min(nFFT - 1, Math.ceil(peakCtleIdx + 8 * samplesPerUI));
+      for (let i = loS; i <= hiS; i++) if (pAfterFFE[i] > peakFfeVal) { peakFfeVal = pAfterFFE[i]; peakFfeIdx = i; }
+
+      const pAfterDFE = new Float64Array(pAfterFFE);
+      if (rxCfg.dfeEnabled && solved.dfeTaps.length > 0) {
+        const yMainFfe = pAfterFFE[peakFfeIdx];
+        for (let k = 1; k <= solved.dfeTaps.length; k++) {
+          const bVal = solved.dfeTaps[k - 1] * yMainFfe;
+          if (Math.abs(bVal) < 1e-7) continue;
+          const sI = Math.max(0, Math.round(peakFfeIdx + (k - 0.5) * samplesPerUI));
+          const eI = Math.min(nFFT - 1, Math.round(peakFfeIdx + (k + 0.5) * samplesPerUI));
+          for (let idx = sI; idx <= eI; idx++) pAfterDFE[idx] -= bVal;
+        }
+      }
+
+      const sampleLin = (arr, idxF) => {
+        const i0 = Math.floor(idxF);
+        if (i0 < 0 || i0 >= arr.length - 1) return 0;
+        const f = idxF - i0;
+        return arr[i0] * (1 - f) + arr[i0 + 1] * f;
+      };
+      const sigmaX2 = modulation === 'PAM4' ? 5 / 9 : 1.0;
+      const calcStageSnr = (pArr, pIdx) => {
+        const main = pArr[pIdx];
+        let isiVar = 0;
+        for (let k = -12; k <= 36; k++) if (k !== 0) { const v = sampleLin(pArr, pIdx + k * samplesPerUI); isiVar += sigmaX2 * v * v; }
+        const nNorm = (rxCfg.noisePsdMvRms || 3.2) / Math.max(50, txSwingMv * 0.5);
+        return 10 * Math.log10(Math.max(1e-9, sigmaX2 * main * main) / Math.max(1e-12, isiVar + nNorm * nNorm));
+      };
+      const snrInputDb = calcStageSnr(tdTx.pEq, tdTx.peakEqIdx);
+      const snrAfterCtleDb = calcStageSnr(pAfterCTLE, peakCtleIdx);
+      const nyqIdx = Math.min(nFreq, Math.round((baudHz * 0.5) / df));
+      const ctleDcDb = toDB(cAbs(hCTLE[0]));
+      const ctleNyqDb = toDB(cAbs(hCTLE[nyqIdx]));
+      const ctleBoostDb = ctleNyqDb - ctleDcDb;
+
+      let openPhases = 0;
+      const nPhase = 36, levelDiv = modulation === 'PAM4' ? 3 : 1;
+      const noisePeakNorm = 3.719 * (solved.postNoiseRmsMv / Math.max(50, txSwingMv * 0.5));
+      for (let s = 0; s < nPhase; s++) {
+        const cIdx = peakFfeIdx + (-0.5 + (s + 0.5) / nPhase) * samplesPerUI;
+        const mV = sampleLin(pAfterFFE, cIdx);
+        let isi = 0;
+        for (let k = -12; k <= 36; k++) {
+          if (k === 0) continue;
+          let v = sampleLin(pAfterFFE, cIdx + k * samplesPerUI);
+          if (rxCfg.dfeEnabled && k >= 1 && k <= solved.dfeTaps.length) v -= solved.dfeTaps[k - 1] * pAfterFFE[peakFfeIdx];
+          isi += Math.abs(v);
+        }
+        if ((mV / levelDiv) - Math.hypot(noisePeakNorm, isi * 0.55) > 0) openPhases++;
+      }
+      const eyeWidthUI = openPhases / nPhase;
+
+      return {
+        ctleObj, hRxFilter, hCTLE, hFrontEnd, hPostCTLE, hRxFFE, hTotalLin,
+        pAfterCTLE, pAfterFFE, pAfterDFE, peakCtleIdx, peakFfeIdx, peakFfeTimePs: peakFfeIdx * dtPs,
+        ctleDcDb, ctleNyqDb, ctleBoostDb, snrInputDb, snrAfterCtleDb, eyeWidthUI, ...solved,
+      };
+    }
+
+    function optimizeRxCTLE8023dj(freqSim, tdTx, txCfg, rxCfg) {
+      let bestCom = -999, bestG1 = rxCfg.g1Db, bestG2 = rxCfg.g2Db;
+      for (const g1 of [0, -2, -4, -6, -8, -10, -12, -14, -16, -18, -20]) {
+        for (const g2 of [0, -2, -4, -6]) {
+          const c = computeRxEqualization8023dj(freqSim, tdTx, txCfg, { ...rxCfg, ctleEnabled: true, g1Db: g1, g2Db: g2 });
+          if (c.comDb > bestCom) { bestCom = c.comDb; bestG1 = g1; bestG2 = g2; }
+        }
+      }
+      for (let dg1 = -1; dg1 <= 1; dg1++) {
+        for (let dg2 = -1; dg2 <= 1; dg2++) {
+          const g1 = Math.max(-20, Math.min(0, bestG1 + dg1));
+          const g2 = Math.max(-6, Math.min(0, bestG2 + dg2));
+          const c = computeRxEqualization8023dj(freqSim, tdTx, txCfg, { ...rxCfg, ctleEnabled: true, g1Db: g1, g2Db: g2 });
+          if (c.comDb > bestCom) { bestCom = c.comDb; bestG1 = g1; bestG2 = g2; }
+        }
+      }
+      return { g1Db: bestG1, g2Db: bestG2, comDb: bestCom };
+    }
+
+    function generateRxDFEEyeTraces(pAfterFFE, peakIdx, samplesPerUI, dfeTaps, dfeEnabled, modulation, txSwingMv, postNoiseRmsMv = 3.0, numUI = 120) {
+      const ptsPer2UI = 84, traces = [], halfSwing = txSwingMv * 0.5;
+      const symbols = new Float64Array(numUI + 48);
+      let lfsr = 0x5A3F1;
+      const nextBit = () => { const bit = ((lfsr >> 0) ^ (lfsr >> 2) ^ (lfsr >> 3) ^ (lfsr >> 5)) & 1; lfsr = (lfsr >> 1) | (bit << 18); return bit; };
+      for (let i = 0; i < symbols.length; i++) {
+        if (modulation === 'PAM4') { const lvl = (nextBit() << 1) | nextBit(); symbols[i] = lvl === 0 ? -1 : lvl === 1 ? -1 / 3 : lvl === 2 ? 1 / 3 : 1; }
+        else symbols[i] = nextBit() ? 1 : -1;
+      }
+      const sampleLin = (idxF) => { const i0 = Math.floor(idxF); if (i0 < 0 || i0 >= pAfterFFE.length - 1) return 0; const f = idxF - i0; return pAfterFFE[i0] * (1 - f) + pAfterFFE[i0 + 1] * f; };
+      const kMin = -10, kMax = 28, kLen = kMax - kMin + 1;
+      const yMain = pAfterFFE[peakIdx] || 1e-4;
+      const nDfe = dfeEnabled ? dfeTaps.length : 0;
+      const kernel = Array.from({ length: ptsPer2UI }, (_, s) => {
+        const phaseUI = -1.0 + (2.0 * s) / (ptsPer2UI - 1);
+        const row = new Float64Array(kLen);
+        for (let ki = 0; ki < kLen; ki++) row[ki] = sampleLin(peakIdx + (phaseUI - (kMin + ki)) * samplesPerUI);
+        return row;
+      });
+      let nSeed = 1337;
+      const randNorm = () => {
+        const u1 = ((nSeed = (nSeed * 16807) % 2147483647) / 2147483647);
+        const u2 = ((nSeed = (nSeed * 16807) % 2147483647) / 2147483647);
+        return Math.sqrt(-2 * Math.log(Math.max(1e-9, u1))) * Math.cos(2 * Math.PI * u2);
+      };
+      for (let sym = 20; sym < 20 + numUI; sym += 2) {
+        const tr = new Float32Array(ptsPer2UI);
+        for (let s = 0; s < ptsPer2UI; s++) {
+          const phaseUI = -1.0 + (2.0 * s) / (ptsPer2UI - 1);
+          const kr = kernel[s];
+          let v = 0;
+          for (let ki = 0; ki < kLen; ki++) v += symbols[sym + kMin + ki] * kr[ki];
+          if (nDfe > 0) {
+            const activeOff = Math.round(phaseUI);
+            for (let d = 1; d <= nDfe; d++) v -= dfeTaps[d - 1] * yMain * symbols[sym + activeOff - d];
+          }
+          tr[s] = v * halfSwing + randNorm() * postNoiseRmsMv * 0.45;
+        }
+        traces.push(tr);
+      }
+      return { traces, ptsPer2UI };
+    }
+
+    // =========================================================================
     // 2. APPLICATION STATE & PRESETS
     // =========================================================================
     let nextBlockId = 100;
     function makePreset(key) {
+      if (key === '200g_8023dj') {
+        return {
+          tx: { dataRateGbps: 212.5, modulation: 'PAM4', riseTimePs: 4.0, txSwingMv: 850, preCount: 4, postCount: 6, preCursors: [0, 0, 0.02, -0.14], mainCursor: 0.72, postCursors: [-0.12, 0, 0, 0, 0, 0], normalizeTaps: true },
+          blocks: [
+            { id: 'tx_pad', name: 'TX Die/BGA Pad (200G)', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 10, padLengthMil: 22, dielectricHMil: 4, er: 3.02, tand: 0.0021, gndVoidPercent: 65 }, touchstone: null },
+            { id: 'tx_via', name: 'TX Backdrilled Via (4 mil)', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 7, viaPadDiaMil: 14, antipadDiaMil: 40, signalDepthMil: 16, stubLengthMil: 4, er: 3.02, tand: 0.0021, gndViaPitchMil: 36 }, touchstone: null },
+            { id: 'trace1', name: 'Main Stripline (Tachyon 100G)', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 160, widthMil: 4.8, heightMil: 4.2, thicknessMil: 1.4, material: 'tachyon100g', er: 3.02, tand: 0.0021, roughnessUm: 0.45, topology: 'stripline', targetZ0: 50 }, touchstone: null },
+            { id: 'conn', name: '224G OSFP / Backplane Conn', type: 'connector', enabled: true, mode: 'parametric', params: { preset: 'qsfp_dd', pinLengthMm: 7.0, matingImpedance: 51, housingEr: 3.0, housingTand: 0.005, launchCapFf: 85, matingIndNh: 0.32, resonanceGhz: 48, insertionLossAt10G: 0.48 }, touchstone: null, objMesh: null },
+            { id: 'trace2', name: 'RX Stripline (Tachyon 100G)', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 80, widthMil: 4.8, heightMil: 4.2, thicknessMil: 1.4, material: 'tachyon100g', er: 3.02, tand: 0.0021, roughnessUm: 0.45, topology: 'stripline', targetZ0: 50 }, touchstone: null },
+            { id: 'rx_via', name: 'RX Backdrilled Via (4 mil)', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 7, viaPadDiaMil: 14, antipadDiaMil: 40, signalDepthMil: 16, stubLengthMil: 4, er: 3.02, tand: 0.0021, gndViaPitchMil: 36 }, touchstone: null },
+            { id: 'rx_pad', name: 'RX Die/BGA Pad (200G)', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 10, padLengthMil: 22, dielectricHMil: 4, er: 3.02, tand: 0.0021, gndVoidPercent: 65 }, touchstone: null },
+          ],
+          emFreqGHz: 53.1,
+          fMaxGHz: 80,
+        };
+      }
       if (key === '112g_pam4') {
         return {
           tx: { dataRateGbps: 112, modulation: 'PAM4', riseTimePs: 5, txSwingMv: 850, preCount: 4, postCount: 6, preCursors: [0, 0, -0.01, -0.09], mainCursor: 0.72, postCursors: [-0.14, 0.02, -0.02, 0, 0, 0], normalizeTaps: true },
@@ -1295,6 +2066,7 @@
       blocks: initPreset.blocks,
       selectedBlockId: 'tx_via',
       tx: initPreset.tx,
+      rx: { ...IEEE8023DJ_RX_PRESETS.kr_cr_200g, dfeManualB: [...IEEE8023DJ_RX_PRESETS.kr_cr_200g.dfeManualB] },
       solver: { fMaxGHz: 64, nFreq: 512, z0: 50, windowType: 'tukey' },
       view3d: {
         yaw: -0.62, pitch: 0.42, dist: 16.5, panX: 0, panY: 0,
@@ -1303,13 +2075,14 @@
         playing: true, phase: 0,
       },
       ui: {
+        page: 'channel', // 'channel' | 'rxeq'
         leftTab: 'channel',
         plotTab: 'impulse',
-        impulseMode: 'both', // 'impulse' | 'pulse' | 'both'
+        impulseMode: 'both',
         impulseZoom: true,
         showSelectedBlockS21: true,
       },
-      sim: { freq: null, td: null, eyeRaw: null, eyeEq: null },
+      sim: { freq: null, td: null, eyeRaw: null, eyeEq: null, rxRes: null, rxEyePost: null },
       pendingUploadBlockId: null,
     };
 
@@ -1361,6 +2134,30 @@
       renderTapStemChart();
       renderPlot();
       update3DHud();
+      runRxEqualization();
+    }
+
+    function runRxEqualization() {
+      if (!state.sim.freq || !state.sim.td) return;
+      state.sim.rxRes = computeRxEqualization8023dj(
+        state.sim.freq,
+        state.sim.td,
+        { ...state.tx, windowType: state.solver.windowType },
+        state.rx
+      );
+      state.sim.rxEyePost = generateRxDFEEyeTraces(
+        state.sim.rxRes.pAfterFFE,
+        state.sim.rxRes.peakFfeIdx,
+        state.sim.td.samplesPerUI,
+        state.sim.rxRes.dfeTaps,
+        state.rx.dfeEnabled,
+        state.tx.modulation,
+        state.tx.txSwingMv,
+        state.sim.rxRes.postNoiseRmsMv,
+        120
+      );
+      updateRxUI();
+      if (state.ui.page === 'rxeq') renderRxCharts();
     }
 
     function updateKPIs() {
@@ -2638,6 +3435,11 @@
         state.tx = p.tx;
         state.selectedBlockId = p.blocks[1]?.id || p.blocks[0]?.id;
         state.view3d.emFreqGHz = p.emFreqGHz;
+        if (p.fMaxGHz) {
+          state.solver.fMaxGHz = p.fMaxGHz;
+          const sf = document.getElementById('solverFmax');
+          if (sf) sf.value = String(p.fMaxGHz);
+        }
         syncTXInputsFromState();
         renderCascadeList();
         renderBlockInspector();
@@ -2866,13 +3668,444 @@
       });
       pCvs.addEventListener('mouseleave', () => tip.classList.add('hidden'));
 
-      window.addEventListener('resize', () => { render3DViewport(); renderPlot(); renderTapStemChart(); });
-      window.addEventListener('themechange', () => { render3DViewport(); renderPlot(); renderTapStemChart(); });
+      window.addEventListener('resize', () => {
+        render3DViewport(); renderPlot(); renderTapStemChart();
+        if (state.ui.page === 'rxeq') renderRxCharts();
+      });
+      window.addEventListener('themechange', () => {
+        render3DViewport(); renderPlot(); renderTapStemChart();
+        if (state.ui.page === 'rxeq') renderRxCharts();
+      });
+
+      // Top-Level Page Navigation (3D EM & Channel vs RX EQ IEEE 802.3dj)
+      document.querySelectorAll('.page-nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setActivePage(btn.dataset.page));
+      });
+
+      bindRxEvents();
       document.getElementById('btnThemeToggle')?.addEventListener('click', (e) => {
         const isLight = document.documentElement.classList.toggle('light');
         e.target.textContent = isLight ? 'Dark Mode' : 'Light Mode';
         window.dispatchEvent(new Event('themechange'));
       });
+    }
+
+    function setActivePage(page) {
+      state.ui.page = page;
+      document.getElementById('page-channel').classList.toggle('hidden', page !== 'channel');
+      document.getElementById('page-rxeq').classList.toggle('hidden', page !== 'rxeq');
+      document.querySelectorAll('.page-nav-btn').forEach((b) => {
+        const act = b.dataset.page === page;
+        b.classList.toggle('bg-[var(--primary)]', act);
+        b.classList.toggle('text-[var(--primary-foreground)]', act);
+        b.classList.toggle('text-[var(--muted-foreground)]', !act);
+      });
+      if (page === 'rxeq') {
+        syncRxInputsFromState();
+        updateRxUI();
+        renderRxCharts();
+      } else {
+        render3DViewport();
+        renderPlot();
+        renderTapStemChart();
+      }
+    }
+
+    // =========================================================================
+    // 9. IEEE 802.3dj RECEIVER EQUALIZATION UI & 4-CHART VISUALIZER
+    // =========================================================================
+    function syncRxInputsFromState() {
+      const rx = state.rx;
+      document.getElementById('rxCtleEnabled').checked = rx.ctleEnabled;
+      document.getElementById('rxCtleMode').value = rx.ctleMode;
+      document.getElementById('rxG1').value = rx.g1Db;
+      document.getElementById('rxG1Out').textContent = `${rx.g1Db} dB`;
+      document.getElementById('rxG2').value = rx.g2Db;
+      document.getElementById('rxG2Out').textContent = `${rx.g2Db} dB`;
+      document.getElementById('rxFrRatio').value = rx.frRatio;
+      document.getElementById('rxFrOut').textContent = rx.frRatio.toFixed(3);
+      document.getElementById('rxAdcEnob').value = rx.adcEnob;
+      document.getElementById('rxEnobOut').textContent = `${rx.adcEnob.toFixed(1)} bit`;
+      document.getElementById('rxNoiseMv').value = rx.noisePsdMvRms;
+      document.getElementById('rxNoiseOut').textContent = `${rx.noisePsdMvRms.toFixed(1)} mV`;
+      document.getElementById('rxFfePre').value = rx.ffePreTaps;
+      document.getElementById('rxFfePreOut').textContent = String(rx.ffePreTaps);
+      document.getElementById('rxFfePost').value = rx.ffePostTaps;
+      document.getElementById('rxFfePostOut').textContent = String(rx.ffePostTaps);
+      document.getElementById('rxFloatBanks').value = rx.floatBanks;
+      document.getElementById('rxFloatBanksOut').textContent = String(rx.floatBanks);
+      document.getElementById('rxWmax').value = rx.wMax;
+      document.getElementById('rxWmaxOut').textContent = rx.wMax.toFixed(2);
+      document.getElementById('rxDfeEnabled').checked = rx.dfeEnabled;
+      document.getElementById('rxDfeTaps').value = String(rx.dfeTaps);
+      document.getElementById('rxDfeBmax').value = rx.dfeBMax;
+      document.getElementById('rxDfeBmaxOut').textContent = rx.dfeBMax.toFixed(2);
+      document.getElementById('rxDfeAuto').checked = rx.dfeAuto;
+      renderRxDfeManualSliders();
+    }
+
+    function renderRxDfeManualSliders() {
+      const box = document.getElementById('rxDfeManualBox');
+      const show = state.rx.dfeEnabled && !state.rx.dfeAuto;
+      box.classList.toggle('hidden', !show);
+      if (!show) return;
+      const n = state.rx.dfeTaps;
+      const lim = state.rx.dfeBMax;
+      box.innerHTML = Array.from({ length: n }, (_, i) => {
+        const v = Math.max(-lim, Math.min(lim, state.rx.dfeManualB[i] || 0));
+        return `
+          <div class="flex items-center gap-2 text-[11px]">
+            <span class="font-mono w-10">b(${i + 1})</span>
+            <input data-dfe-idx="${i}" type="range" min="${-lim}" max="${lim}" step="0.01" value="${v}" class="flex-1 accent-[var(--primary)]" />
+            <span data-dfe-out="${i}" class="font-mono w-11 text-right">${v.toFixed(2)}</span>
+          </div>
+        `;
+      }).join('');
+      box.querySelectorAll('[data-dfe-idx]').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          const idx = parseInt(e.target.dataset.dfeIdx, 10);
+          const v = parseFloat(e.target.value);
+          state.rx.dfeManualB[idx] = v;
+          const out = box.querySelector(`[data-dfe-out="${idx}"]`);
+          if (out) out.textContent = v.toFixed(2);
+          runRxEqualization();
+        });
+      });
+    }
+
+    function updateRxUI() {
+      const rxRes = state.sim.rxRes;
+      const td = state.sim.td;
+      if (!rxRes || !td) return;
+
+      const passCom = rxRes.comDb >= 3.0;
+      document.getElementById('rxLinkRateBadge').textContent = `${state.tx.dataRateGbps}G ${state.tx.modulation} (${td.baudGHz.toFixed(2)} GBd)`;
+      document.getElementById('rxFlowIn').textContent = `SNR ${rxRes.snrInputDb.toFixed(1)} dB · IL ${td.ilNyquistDb.toFixed(1)} dB`;
+      document.getElementById('rxFlowCtle').textContent = state.rx.ctleEnabled ? `g1=${state.rx.g1Db}/g2=${state.rx.g2Db} dB (SNR ${rxRes.snrAfterCtleDb.toFixed(1)} dB)` : 'Bypassed';
+      document.getElementById('rxFlowFfe').textContent = `${rxRes.ffeTaps.length} taps AUTO (NEF ${rxRes.nefDb.toFixed(1)} dB)`;
+      document.getElementById('rxFlowDfe').textContent = state.rx.dfeEnabled && rxRes.dfeTaps.length > 0
+        ? `b1=${rxRes.dfeTaps[0].toFixed(3)} (${rxRes.dfeTaps.length}T)`
+        : 'Bypassed';
+      document.getElementById('rxFlowOut').textContent = `COM ${rxRes.comDb.toFixed(2)} dB (${passCom ? 'PASS' : 'MARGIN'})`;
+      document.getElementById('rxFlowOut').className = `ml-1 ${passCom ? 'text-[var(--success)]' : 'text-[var(--warning)]'}`;
+
+      document.getElementById('rxKpiCom').textContent = rxRes.comDb.toFixed(2);
+      const badge = document.getElementById('rxKpiComBadge');
+      badge.textContent = passCom ? 'PASS' : 'LOW';
+      badge.className = `font-mono text-[10px] px-1 rounded border ${passCom ? 'border-[var(--success)] text-[var(--success)]' : 'border-[var(--warning)] text-[var(--warning)]'}`;
+      document.getElementById('rxKpiSnrIn').textContent = rxRes.snrInputDb.toFixed(1);
+      document.getElementById('rxKpiSnrOut').textContent = rxRes.snrPostDfeDb.toFixed(1);
+      document.getElementById('rxKpiVeo').textContent = rxRes.veoMv.toFixed(1);
+      document.getElementById('rxKpiVec').textContent = rxRes.vecDb.toFixed(2);
+      document.getElementById('rxKpiCtleBoost').textContent = `${rxRes.ctleBoostDb >= 0 ? '+' : ''}${rxRes.ctleBoostDb.toFixed(1)}`;
+      document.getElementById('rxKpiCtleG').textContent = `${state.rx.g1Db}/${state.rx.g2Db}`;
+      document.getElementById('rxKpiFfeCount').textContent = String(rxRes.ffeTaps.length);
+      document.getElementById('rxKpiNef').textContent = rxRes.nefDb.toFixed(1);
+      document.getElementById('rxKpiDfeB1').textContent = state.rx.dfeEnabled && rxRes.dfeTaps.length > 0 ? rxRes.dfeTaps[0].toFixed(3) : 'Off';
+      document.getElementById('rxKpiEW').textContent = rxRes.eyeWidthUI.toFixed(2);
+
+      // Floating reflection bank discovery readout
+      const flEl = document.getElementById('rxFloatInfo');
+      if (state.rx.floatBanks === 0) {
+        flEl.textContent = 'Floating reflection banks disabled (fixed RX FFE only).';
+      } else if (rxRes.floatBankLocations.length === 0) {
+        flEl.textContent = 'No significant far-end reflection clusters detected.';
+      } else {
+        flEl.textContent = 'Auto-located reflection banks: ' + rxRes.floatBankLocations.map((b) => `Bank ${b.bank} [UI +${b.startUI}..+${b.endUI}]`).join(' · ');
+      }
+
+      document.getElementById('rxFreqSubtitle').textContent = `f_Nyq = ${td.nyquistGHz.toFixed(2)} GHz · f_r = ${(rxRes.ctleObj.fr / 1e9).toFixed(1)} GHz`;
+      document.getElementById('rxTapsSummary').textContent = `${rxRes.ffeTaps.length} Auto FFE + ${state.rx.dfeEnabled ? rxRes.dfeTaps.length : 0} DFE`;
+      document.getElementById('rxEyeSummary').textContent = `VEO ${rxRes.veoMv.toFixed(1)} mV · VEC ${rxRes.vecDb.toFixed(2)} dB · COM ${rxRes.comDb.toFixed(2)} dB`;
+
+      // Populate compact Auto-Solved Tap Table
+      const tbl = document.getElementById('rxTapsTable');
+      const dfeCols = state.rx.dfeEnabled ? rxRes.dfeTaps.map((b, i) => `<td class="px-1.5 py-0.5 text-right text-[var(--warning)] font-semibold">${b.toFixed(3)}</td>`).join('') : '';
+      const dfeHdr = state.rx.dfeEnabled ? rxRes.dfeTaps.map((_, i) => `<th class="px-1.5 py-0.5 text-right text-[var(--warning)]">b${i + 1}</th>`).join('') : '';
+      tbl.innerHTML = `
+        <table class="w-full text-[11px] font-mono border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="text-left px-1.5 py-0.5">Tap</th>
+              ${rxRes.ffeTaps.map((t) => `<th class="px-1.5 py-0.5 text-right ${t.isMain ? 'text-[var(--primary)] font-bold' : t.isFloat ? 'text-[var(--chart-5)]' : ''}">${t.isMain ? 'w0' : (t.k > 0 ? `+${t.k}` : t.k)}</th>`).join('')}
+              ${dfeHdr}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="px-1.5 py-0.5 text-[var(--muted-foreground)]">Norm</td>
+              ${rxRes.ffeTaps.map((t) => `<td class="px-1.5 py-0.5 text-right tabular-nums ${t.isMain ? 'font-bold' : ''}">${t.wNorm.toFixed(3)}</td>`).join('')}
+              ${dfeCols}
+            </tr>
+          </tbody>
+        </table>
+      `;
+    }
+
+    function prepCanvas(id, defaultW, defaultH) {
+      const cvs = document.getElementById(id);
+      if (!cvs) return null;
+      const dpr = window.devicePixelRatio || 1;
+      const w = cvs.clientWidth || defaultW, h = cvs.clientHeight || defaultH;
+      if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+        cvs.width = Math.round(w * dpr); cvs.height = Math.round(h * dpr);
+      }
+      const ctx = cvs.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    function renderRxCharts() {
+      const fSim = state.sim.freq, td = state.sim.td, rxRes = state.sim.rxRes;
+      if (!fSim || !td || !rxRes) return;
+      const th = getThemeColors();
+      drawRxFreqChart(th, fSim, td, rxRes);
+      drawRxPulseChart(th, td, rxRes);
+      drawRxTapsChart(th, rxRes);
+      drawRxEyeChart(th, td, rxRes);
+    }
+
+    function drawRxFreqChart(th, fSim, td, rxRes) {
+      const p = prepCanvas('rxFreqCanvas', 420, 225);
+      if (!p) return;
+      const { ctx, w, h } = p;
+      ctx.fillStyle = th.bg; ctx.fillRect(0, 0, w, h);
+      const pad = { l: 46, r: 14, t: 22, b: 30 };
+      const fMaxG = fSim.fMax / 1e9;
+      const yMin = -35, yMax = 20;
+      const { toX, toY } = drawAxes(ctx, w, h, th, pad, 0, fMaxG, yMin, yMax, 'Frequency (GHz)', 'Gain / Loss (dB)', (v) => v.toFixed(0), (v) => v.toFixed(0));
+
+      const xNyq = toX(td.nyquistGHz);
+      if (xNyq >= pad.l && xNyq <= w - pad.r) {
+        ctx.strokeStyle = th.chart3; ctx.lineWidth = 1.1; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(xNyq, pad.t); ctx.lineTo(xNyq, h - pad.b); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const drawC = (arr, color, dash = [], lw = 1.8) => {
+        ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(dash);
+        ctx.beginPath();
+        for (let i = 0; i <= fSim.nFreq; i++) {
+          const px = toX(fSim.freqsHz[i] / 1e9);
+          const py = toY(Math.max(yMin, Math.min(yMax, toDB(cAbs(arr[i])))));
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+      };
+
+      drawC(td.s21EqArr, th.muted, [4, 3], 1.5);
+      drawC(rxRes.hFrontEnd, th.chart5, [], 1.7);
+      drawC(rxRes.hRxFFE, th.chart3, [], 1.7);
+      drawC(rxRes.hTotalLin, th.chart2, [], 2.2);
+
+      drawLegend(ctx, pad, [
+        { label: 'Ch+TX', color: th.muted, dash: [4, 3] },
+        { label: 'CTLE·Hr', color: th.chart5 },
+        { label: 'Auto FFE', color: th.chart3 },
+        { label: 'Total EQ', color: th.chart2 },
+      ], th);
+    }
+
+    function drawRxPulseChart(th, td, rxRes) {
+      const p = prepCanvas('rxPulseCanvas', 420, 225);
+      if (!p) return;
+      const { ctx, w, h } = p;
+      ctx.fillStyle = th.bg; ctx.fillRect(0, 0, w, h);
+      const pad = { l: 48, r: 14, t: 22, b: 30 };
+
+      const tCenter = rxRes.peakFfeTimePs;
+      const tMin = Math.max(0, tCenter - 5.5 * td.uiPs);
+      const tMax = Math.min(td.nFFT * 0.62 * td.dtPs, tCenter + 10.5 * td.uiPs);
+      const iStart = Math.max(0, Math.floor(tMin / td.dtPs));
+      const iEnd = Math.min(td.nFFT - 1, Math.ceil(tMax / td.dtPs));
+
+      let yMin = -0.12, yMax = 0.65;
+      for (let i = iStart; i <= iEnd; i++) {
+        yMin = Math.min(yMin, td.pEq[i], rxRes.pAfterCTLE[i], rxRes.pAfterFFE[i], rxRes.pAfterDFE[i]);
+        yMax = Math.max(yMax, td.pEq[i], rxRes.pAfterCTLE[i], rxRes.pAfterFFE[i], rxRes.pAfterDFE[i]);
+      }
+      yMin -= 0.05; yMax += 0.08;
+      const { toX, toY } = drawAxes(ctx, w, h, th, pad, tMin, tMax, yMin, yMax, 'Time (ps)', 'Pulse p(t) [V/V]', (v) => v.toFixed(0), (v) => v.toFixed(2));
+
+      ctx.strokeStyle = th.border; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(pad.l, toY(0)); ctx.lineTo(w - pad.r, toY(0)); ctx.stroke();
+
+      const drawP = (arr, color, dash = [], lw = 1.7) => {
+        ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(dash);
+        ctx.beginPath();
+        for (let i = iStart; i <= iEnd; i++) {
+          const px = toX(i * td.dtPs), py = toY(arr[i]);
+          if (i === iStart) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+      };
+
+      drawP(td.pEq, th.muted, [4, 3], 1.4);
+      drawP(rxRes.pAfterCTLE, th.chart5, [], 1.5);
+      drawP(rxRes.pAfterFFE, th.chart3, [2, 2], 1.6);
+      drawP(rxRes.pAfterDFE, th.chart2, [], 2.2);
+
+      // UI cursor sample dots on Post-DFE pulse
+      const sampleLin = (arr, idxF) => { const i0 = Math.floor(idxF); if (i0 < 0 || i0 >= arr.length - 1) return 0; const f = idxF - i0; return arr[i0] * (1 - f) + arr[i0 + 1] * f; };
+      for (let k = -4; k <= 8; k++) {
+        const idx = rxRes.peakFfeIdx + k * td.samplesPerUI;
+        const tPs = idx * td.dtPs;
+        if (tPs < tMin || tPs > tMax) continue;
+        const val = sampleLin(rxRes.pAfterDFE, idx);
+        ctx.fillStyle = k === 0 ? th.chart2 : th.primary;
+        ctx.beginPath(); ctx.arc(toX(tPs), toY(val), k === 0 ? 4 : 2.6, 0, Math.PI * 2); ctx.fill();
+      }
+
+      drawLegend(ctx, pad, [
+        { label: 'RX In', color: th.muted, dash: [4, 3] },
+        { label: 'CTLE', color: th.chart5 },
+        { label: 'Auto FFE', color: th.chart3, dash: [2, 2] },
+        { label: 'Post-DFE', color: th.chart2 },
+      ], th);
+    }
+
+    function drawRxTapsChart(th, rxRes) {
+      const p = prepCanvas('rxTapsCanvas', 420, 175);
+      if (!p) return;
+      const { ctx, w, h } = p;
+      ctx.fillStyle = th.bg; ctx.fillRect(0, 0, w, h);
+      const pad = { l: 42, r: 12, t: 20, b: 26 };
+      const allItems = [
+        ...rxRes.ffeTaps.map((t) => ({ label: t.isMain ? '0' : (t.k > 0 ? `+${t.k}` : `${t.k}`), val: t.wNorm, kind: t.isMain ? 'main' : t.isFloat ? 'float' : t.k < 0 ? 'pre' : 'post' })),
+        ...(state.rx.dfeEnabled ? rxRes.dfeTaps.map((b, i) => ({ label: `b${i + 1}`, val: b, kind: 'dfe' })) : []),
+      ];
+      let yMin = -0.6, yMax = 1.1;
+      for (const it of allItems) { yMin = Math.min(yMin, it.val - 0.1); yMax = Math.max(yMax, it.val + 0.12); }
+
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const toY = (v) => pad.t + ph - ((v - yMin) / Math.max(1e-6, yMax - yMin)) * ph;
+
+      ctx.strokeStyle = th.gridLine; ctx.lineWidth = 1;
+      ctx.font = '10px monospace'; ctx.fillStyle = th.muted;
+      [yMin, 0, 0.5, 1.0].forEach((yv) => {
+        if (yv < yMin || yv > yMax) return;
+        const py = toY(yv);
+        ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(w - pad.r, py); ctx.stroke();
+        ctx.textAlign = 'right'; ctx.fillText(yv.toFixed(1), pad.l - 5, py + 3);
+      });
+      ctx.strokeStyle = th.border; ctx.strokeRect(pad.l, pad.t, pw, ph);
+
+      const y0 = toY(0);
+      const stepX = pw / Math.max(1, allItems.length);
+      allItems.forEach((it, idx) => {
+        const cx = pad.l + (idx + 0.5) * stepX;
+        const cy = toY(it.val);
+        const col = it.kind === 'main' ? th.primary : it.kind === 'pre' ? th.chart3 : it.kind === 'float' ? th.chart5 : it.kind === 'dfe' ? th.chart4 : th.chart2;
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(cx, y0); ctx.lineTo(cx, cy); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+        if (allItems.length <= 22 || idx % 2 === 0 || it.kind === 'main' || it.kind === 'dfe') {
+          ctx.fillStyle = th.muted; ctx.font = '9px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(it.label, cx, h - 8);
+        }
+      });
+
+      drawLegend(ctx, pad, [
+        { label: 'Pre', color: th.chart3 },
+        { label: 'Main', color: th.primary },
+        { label: 'Post', color: th.chart2 },
+        { label: 'Float', color: th.chart5 },
+        { label: 'DFE b', color: th.chart4 },
+      ], th);
+    }
+
+    function drawRxEyeChart(th, td, rxRes) {
+      const p = prepCanvas('rxEyeCanvas', 420, 250);
+      if (!p || !state.sim.eyeEq || !state.sim.rxEyePost) return;
+      const { ctx, w, h } = p;
+      ctx.fillStyle = th.bg; ctx.fillRect(0, 0, w, h);
+      const halfW = Math.floor(w * 0.5);
+      const vLim = state.tx.txSwingMv * 0.52;
+
+      const drawHalf = (ox, ew, eyeData, title, footerTxt, col) => {
+        const pad = { l: ox + 42, r: 10, t: 22, b: 26 };
+        const pw = ew - 52, ph = h - pad.t - pad.b;
+        const toX = (s) => pad.l + (s / (eyeData.ptsPer2UI - 1)) * pw;
+        const toY = (v) => pad.t + ph * 0.5 - (v / vLim) * (ph * 0.45);
+        ctx.strokeStyle = th.gridLine; ctx.lineWidth = 1;
+        for (let g = -2; g <= 2; g++) {
+          const py = toY((g / 2) * vLim * 0.8);
+          ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(pad.l + pw, py); ctx.stroke();
+        }
+        ctx.strokeStyle = th.border; ctx.strokeRect(pad.l, pad.t, pw, ph);
+        ctx.strokeStyle = col; ctx.lineWidth = 1.0; ctx.globalAlpha = 0.28;
+        for (const tr of eyeData.traces) {
+          ctx.beginPath();
+          for (let s = 0; s < tr.length; s++) {
+            const px = toX(s), py = Math.max(pad.t, Math.min(pad.t + ph, toY(tr[s])));
+            if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1.0;
+        ctx.fillStyle = th.fg; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText(title, pad.l, 14);
+        ctx.fillStyle = th.muted; ctx.font = '10px monospace'; ctx.textAlign = 'right';
+        ctx.fillText(`+${Math.round(vLim)}`, pad.l - 3, pad.t + 8);
+        ctx.fillText('0', pad.l - 3, pad.t + ph * 0.5 + 3);
+        ctx.fillText(`-${Math.round(vLim)}`, pad.l - 3, pad.t + ph);
+        ctx.textAlign = 'center';
+        ctx.fillText(footerTxt, pad.l + pw * 0.5, h - 7);
+      };
+
+      drawHalf(0, halfW, state.sim.eyeEq, 'RX Input (After TX FFE)', `SNR ${rxRes.snrInputDb.toFixed(1)} dB`, th.chart3);
+      drawHalf(halfW, w - halfW, state.sim.rxEyePost, 'Post-RX (CTLE+AutoFFE+DFE)', `COM ${rxRes.comDb.toFixed(2)} dB · VEO ${rxRes.veoMv.toFixed(1)}mV`, th.chart2);
+    }
+
+    function bindRxEvents() {
+      document.getElementById('rxPresetSelect').addEventListener('change', (e) => {
+        const pr = IEEE8023DJ_RX_PRESETS[e.target.value];
+        if (!pr) return;
+        state.rx = { ...pr, dfeManualB: [...pr.dfeManualB] };
+        syncRxInputsFromState();
+        runRxEqualization();
+      });
+
+      document.getElementById('btnRxLoad200G').addEventListener('click', () => {
+        const sel = document.getElementById('presetSelect');
+        sel.value = '200g_8023dj';
+        sel.dispatchEvent(new Event('change'));
+        // Auto-optimize CTLE for the 200G/lane channel
+        const opt = optimizeRxCTLE8023dj(state.sim.freq, state.sim.td, { ...state.tx, windowType: state.solver.windowType }, state.rx);
+        state.rx.ctleEnabled = true; state.rx.g1Db = opt.g1Db; state.rx.g2Db = opt.g2Db;
+        syncRxInputsFromState();
+        runRxEqualization();
+      });
+
+      document.getElementById('btnRxAutoOpt').addEventListener('click', () => {
+        if (!state.sim.freq || !state.sim.td) return;
+        const opt = optimizeRxCTLE8023dj(state.sim.freq, state.sim.td, { ...state.tx, windowType: state.solver.windowType }, state.rx);
+        state.rx.ctleEnabled = true;
+        state.rx.g1Db = opt.g1Db;
+        state.rx.g2Db = opt.g2Db;
+        state.rx.dfeAuto = true;
+        syncRxInputsFromState();
+        runRxEqualization();
+      });
+
+      const bindRx = (id, handler) => document.getElementById(id)?.addEventListener('input', handler);
+      const bindRxChg = (id, handler) => document.getElementById(id)?.addEventListener('change', handler);
+
+      bindRxChg('rxCtleEnabled', (e) => { state.rx.ctleEnabled = e.target.checked; runRxEqualization(); });
+      bindRxChg('rxCtleMode', (e) => { state.rx.ctleMode = e.target.value; runRxEqualization(); });
+      bindRx('rxG1', (e) => { state.rx.g1Db = parseInt(e.target.value, 10); document.getElementById('rxG1Out').textContent = `${state.rx.g1Db} dB`; runRxEqualization(); });
+      bindRx('rxG2', (e) => { state.rx.g2Db = parseInt(e.target.value, 10); document.getElementById('rxG2Out').textContent = `${state.rx.g2Db} dB`; runRxEqualization(); });
+      bindRx('rxFrRatio', (e) => { state.rx.frRatio = parseFloat(e.target.value); document.getElementById('rxFrOut').textContent = state.rx.frRatio.toFixed(3); runRxEqualization(); });
+      bindRx('rxAdcEnob', (e) => { state.rx.adcEnob = parseFloat(e.target.value); document.getElementById('rxEnobOut').textContent = `${state.rx.adcEnob.toFixed(1)} bit`; runRxEqualization(); });
+      bindRx('rxNoiseMv', (e) => { state.rx.noisePsdMvRms = parseFloat(e.target.value); document.getElementById('rxNoiseOut').textContent = `${state.rx.noisePsdMvRms.toFixed(1)} mV`; runRxEqualization(); });
+      bindRx('rxFfePre', (e) => { state.rx.ffePreTaps = parseInt(e.target.value, 10); document.getElementById('rxFfePreOut').textContent = String(state.rx.ffePreTaps); runRxEqualization(); });
+      bindRx('rxFfePost', (e) => { state.rx.ffePostTaps = parseInt(e.target.value, 10); document.getElementById('rxFfePostOut').textContent = String(state.rx.ffePostTaps); runRxEqualization(); });
+      bindRx('rxFloatBanks', (e) => { state.rx.floatBanks = parseInt(e.target.value, 10); document.getElementById('rxFloatBanksOut').textContent = String(state.rx.floatBanks); runRxEqualization(); });
+      bindRx('rxWmax', (e) => { state.rx.wMax = parseFloat(e.target.value); document.getElementById('rxWmaxOut').textContent = state.rx.wMax.toFixed(2); runRxEqualization(); });
+      bindRxChg('rxDfeEnabled', (e) => { state.rx.dfeEnabled = e.target.checked; renderRxDfeManualSliders(); runRxEqualization(); });
+      bindRxChg('rxDfeTaps', (e) => { state.rx.dfeTaps = parseInt(e.target.value, 10); renderRxDfeManualSliders(); runRxEqualization(); });
+      bindRx('rxDfeBmax', (e) => { state.rx.dfeBMax = parseFloat(e.target.value); document.getElementById('rxDfeBmaxOut').textContent = state.rx.dfeBMax.toFixed(2); renderRxDfeManualSliders(); runRxEqualization(); });
+      bindRxChg('rxDfeAuto', (e) => { state.rx.dfeAuto = e.target.checked; renderRxDfeManualSliders(); runRxEqualization(); });
     }
 
     function syncTXInputsFromState() {
@@ -2890,6 +4123,7 @@
     // Boot
     bindEvents();
     syncTXInputsFromState();
+    syncRxInputsFromState();
     renderCascadeList();
     renderBlockInspector();
     renderFFESliders();
@@ -2900,10 +4134,12 @@
     function animLoop(now) {
       const dtSec = Math.min(0.05, (now - lastTs) / 1000);
       lastTs = now;
-      if (state.view3d.playing && state.view3d.showEField) {
-        state.view3d.phase = (state.view3d.phase + dtSec * 4.2) % (Math.PI * 2);
+      if (state.ui.page === 'channel') {
+        if (state.view3d.playing && state.view3d.showEField) {
+          state.view3d.phase = (state.view3d.phase + dtSec * 4.2) % (Math.PI * 2);
+        }
+        render3DViewport();
       }
-      render3DViewport();
       requestAnimationFrame(animLoop);
     }
     requestAnimationFrame(animLoop);
