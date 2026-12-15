@@ -772,19 +772,22 @@ export function computeTimeDomainAndFFE(freqSim, txConfig) {
   const uiPs = uiSec * 1e12;
   const nyquistHz = (baudGHz * 0.5) * 1e9;
 
-  // Build full tap map: lag -> weight (-4..+6)
+  // Build full tap map: lag -> weight (-4..+nPost, supporting up to 40 post-cursors)
+  const nPreActive = Math.max(0, Math.min(4, preCount));
+  const nPostActive = Math.max(0, Math.min(40, postCount));
+  const maxPostDisplay = Math.max(6, nPostActive);
   const rawTaps = [];
-  for (let k = -4; k <= 6; k++) {
+  for (let k = -4; k <= maxPostDisplay; k++) {
     let w = 0;
     if (k < 0) {
       const idx = 4 + k; // -4->0, -3->1, -2->2, -1->3
-      const active = Math.abs(k) <= preCount;
+      const active = Math.abs(k) <= nPreActive;
       w = active ? (preCursors[idx] || 0) : 0;
     } else if (k === 0) {
       w = mainCursor;
     } else {
-      const idx = k - 1; // +1->0 .. +6->5
-      const active = k <= postCount;
+      const idx = k - 1; // +1->0 .. +40->39
+      const active = k <= nPostActive;
       w = active ? (postCursors[idx] || 0) : 0;
     }
     rawTaps.push({ k, w });
@@ -879,23 +882,6 @@ export function computeTimeDomainAndFFE(freqSim, txConfig) {
     sbrRawArr[i] = cMul(s21Arr[i], Ptx);
     sbrEqArr[i] = cMul(s21EqArr[i], Ptx);
   }
-  // Note: for continuous pulse response p(t) = (h * rect_UI)(t), discrete IFFT of H(f)*sinc(f*UI) needs scaling by uiSec / dt?
-  // Let's verify: H(0) * sinc(0) = H(0). In IFFT: sum_n p[n] = H(0) * padFactor? Wait:
-  // Integral of rect_UI(t) is UI, so F{rect_UI}(0) = UI!
-  // In continuous time: p(t) = integral H(f) * (UI * sinc(f*UI)) * exp(j2pift) df.
-  // With discrete IFFT (sum_k X[k] / N * N*df = df * sum_k X[k]):
-  // Our doHermitianIFFT computes (padFactor / N) * sum_k X[k] = (1 / (2*nFreq)) * sum_k X[k] = (dt * padFactor * ...) Wait:
-  // Let's check exact scaling!
-  // df * sum_{k} X[k] e^{j 2 pi k n / N} = df * N * IFFT(X)[n] = fs * IFFT(X)[n] = (1/dt) * IFFT(X)[n].
-  // Since doHermitianIFFT multiplies IFFT(X)[n] by padFactor:
-  // raw IFFT(X)[n] = doHermitianIFFT(X)[n] / padFactor.
-  // Therefore continuous-time inverse Fourier transform of X(f) is:
-  // x_cont(t) = (fs / padFactor) * doHermitianIFFT(X)[n] = (2 * fMax) * (doHermitianIFFT(X)[n] / padFactor) = (1/dt) * IFFT(X)[n].
-  // Let's verify for rect_UI: X(f) = UI * sinc(f*UI), so x_cont(t) = UI * (fs / padFactor) * doHermitianIFFT(sinc)[n] = (UI / dt) * IFFT(sinc)[n]!
-  // Wait: if H(f) = 1 everywhere, integral_{-fMax}^{fMax} UI * sinc(f*UI) df = 1!
-  // Let's check with our formula: at t = center, sum_{k=-nFreq}^{nFreq} sinc(k*df*UI) * df * UI = 1!
-  // And IFFT(sinc) = (1/nFFT) * sum sinc. So (nFFT * df * UI) * IFFT(sinc) = (UI / dt) * IFFT(sinc) = (UI / (dt * padFactor)) * doHermitianIFFT(sinc).
-  // YES! Let's verify that in unit tests!
   const pulseScale = uiSec / (dt * padFactor);
   const pRaw = doHermitianIFFT(sbrRawArr);
   const pEq = doHermitianIFFT(sbrEqArr);
@@ -935,7 +921,7 @@ export function computeTimeDomainAndFFE(freqSim, txConfig) {
     tdrZ[i] = z0 * ((1 + rhoClamped) / (1 - rhoClamped));
   }
 
-  // 5. Find main peak of Raw & Equalized Pulse Response and extract cursor samples (-4 .. +6 UI)
+  // 5. Find main peak of Raw & Equalized Pulse Response and extract cursor samples (-4 .. +maxPostDisplay UI)
   // Restrict search to causal half [0, nFFT * 0.65]
   const maxSearchIdx = Math.floor(nFFT * 0.65);
   let peakRawIdx = 0, peakRawVal = -1;
@@ -957,18 +943,19 @@ export function computeTimeDomainAndFFE(freqSim, txConfig) {
   const samplesPerUI = uiSec / dt;
   const cursorSamplesRaw = [];
   const cursorSamplesEq = [];
-  for (let k = -4; k <= 6; k++) {
+  for (let k = -4; k <= maxPostDisplay; k++) {
     const idxR = peakRawIdx + k * samplesPerUI;
     const idxE = peakEqIdx + k * samplesPerUI;
     cursorSamplesRaw.push({ k, tPs: idxR * dtPs, val: sampleLinear(pRaw, idxR) });
     cursorSamplesEq.push({ k, tPs: idxE * dtPs, val: sampleLinear(pEq, idxE) });
   }
 
-  // Compute Peak Distortion Analysis (PDA) Worst-Case Eye Height & ISI metrics
+  // Compute Peak Distortion Analysis (PDA) Worst-Case Eye Height & ISI metrics (covers up to 40+ post-cursors)
+  const pdaPostMax = Math.max(48, nPostActive + 12);
   const computePDA = (pArr, pPeakIdx) => {
     const main = pArr[pPeakIdx];
     let preISI = 0, postISI = 0;
-    for (let k = -12; k <= 28; k++) {
+    for (let k = -12; k <= pdaPostMax; k++) {
       if (k === 0) continue;
       const v = Math.abs(sampleLinear(pArr, pPeakIdx + k * samplesPerUI));
       if (k < 0) preISI += v;
@@ -990,7 +977,7 @@ export function computeTimeDomainAndFFE(freqSim, txConfig) {
       const center = pPeakIdx + offsetUI * samplesPerUI;
       const mVal = sampleLinear(pArr, center);
       let isi = 0;
-      for (let k = -10; k <= 24; k++) {
+      for (let k = -10; k <= pdaPostMax; k++) {
         if (k === 0) continue;
         isi += Math.abs(sampleLinear(pArr, center + k * samplesPerUI));
       }
@@ -1066,11 +1053,11 @@ export function computeTimeDomainAndFFE(freqSim, txConfig) {
 
 /**
  * Auto-Optimize TX FFE Taps (MMSE / Regularized Zero-Forcing)
- * Supports preCount in [0..4] and postCount in [0..6]
+ * Supports preCount in [0..4] and postCount in [0..40]
  */
 export function optimizeTXFFE(pRaw, peakRawIdx, samplesPerUI, preCount = 4, postCount = 6, lambda = 1e-4) {
   const nPre = Math.max(0, Math.min(4, preCount));
-  const nPost = Math.max(0, Math.min(6, postCount));
+  const nPost = Math.max(0, Math.min(40, postCount));
   const nTaps = nPre + 1 + nPost;
 
   const sampleLin = (idxF) => {
@@ -1080,8 +1067,8 @@ export function optimizeTXFFE(pRaw, peakRawIdx, samplesPerUI, preCount = 4, post
     return pRaw[i0] * (1 - f) + pRaw[i0 + 1] * f;
   };
 
-  // Sample pulse response over window m in [-8..+18]
-  const mMin = -8, mMax = 18;
+  // Sample pulse response over window m in [-8 .. +max(18, nPost + 16)]
+  const mMin = -8, mMax = Math.max(18, nPost + 16);
   const nRows = mMax - mMin + 1;
   const P = Array.from({ length: nRows }, () => new Float64Array(nTaps));
   const target = new Float64Array(nRows);
@@ -1120,7 +1107,7 @@ export function optimizeTXFFE(pRaw, peakRawIdx, samplesPerUI, preCount = 4, post
 
   const preCursors = [0, 0, 0, 0];
   let mainCursor = 1;
-  const postCursors = [0, 0, 0, 0, 0, 0];
+  const postCursors = new Array(40).fill(0);
 
   for (let j = 0; j < nTaps; j++) {
     const k = -nPre + j;
@@ -1174,8 +1161,8 @@ export function generateEyeTraces(pArr, peakIdx, samplesPerUI, modulation = 'PAM
   const traces = [];
   const halfSwing = txSwingMv * 0.5;
 
-  // Deterministic PRBS-like symbol stream
-  const symbols = new Float64Array(numUI + 40);
+  // Deterministic PRBS-like symbol stream (sized to cover up to +44 UI post-cursor tails)
+  const symbols = new Float64Array(numUI + 96);
   let lfsr = 0x5A3F1;
   const nextBit = () => {
     const bit = ((lfsr >> 0) ^ (lfsr >> 2) ^ (lfsr >> 3) ^ (lfsr >> 5)) & 1;
@@ -1199,8 +1186,8 @@ export function generateEyeTraces(pArr, peakIdx, samplesPerUI, modulation = 'PAM
     return pArr[i0] * (1 - f) + pArr[i0 + 1] * f;
   };
 
-  // Precompute sampled pulse kernel for offsets k = -6..+14 across each phase step in 2 UI
-  const kMin = -6, kMax = 14;
+  // Precompute sampled pulse kernel for offsets k = -8..+44 across each phase step in 2 UI
+  const kMin = -8, kMax = 44;
   const kLen = kMax - kMin + 1;
   const kernel = Array.from({ length: ptsPer2UI }, (_, s) => {
     const phaseUI = -1.0 + (2.0 * s) / (ptsPer2UI - 1); // -1 UI to +1 UI
@@ -1294,6 +1281,27 @@ export const IEEE8023DJ_RX_PRESETS = {
     dfeManualB: [0.30, 0.12, 0.06, 0.03, 0, 0, 0, 0],
     noisePsdMvRms: 3.2,
     adcEnob: 6.5,
+  },
+  long_reach_40post: {
+    name: 'Extended Long-Reach DSP (40-Post Auto FFE + 1-Tap DFE)',
+    ctleEnabled: true,
+    ctleMode: '8023dj_std',
+    g1Db: -10,
+    g2Db: -3,
+    frRatio: 0.556,
+    ffePreTaps: 5,
+    ffePostTaps: 40,        // 5 pre + main + 40 post = 46 fixed taps
+    floatBanks: 0,
+    floatTapsPerBank: 4,
+    floatMaxUI: 60,
+    wMax: 1.8,
+    dfeEnabled: true,
+    dfeTaps: 1,
+    dfeBMax: 0.50,
+    dfeAuto: true,
+    dfeManualB: [0.25, 0, 0, 0, 0, 0, 0, 0],
+    noisePsdMvRms: 2.1,
+    adcEnob: 6.8,
   },
 };
 
@@ -1396,8 +1404,9 @@ export function solveAutoRxFFEDFE(pIn, peakIdx, samplesPerUI, hFrontEnd, freqsHz
   } = rxCfg;
 
   const nPre = Math.max(0, Math.min(8, ffePreTaps));
-  const nPost = Math.max(1, Math.min(24, ffePostTaps));
+  const nPost = Math.max(1, Math.min(40, ffePostTaps));
   const nDfe = dfeEnabled ? Math.max(0, Math.min(8, dfeTaps)) : 0;
+  const effFloatMaxUI = Math.max(floatMaxUI, nPost + floatBanks * floatTapsPerBank + 8);
 
   const sampleLin = (arr, idxF) => {
     const i0 = Math.floor(idxF);
@@ -1430,7 +1439,8 @@ export function solveAutoRxFFEDFE(pIn, peakIdx, samplesPerUI, hFrontEnd, freqsHz
   // The ADC full-scale range must accommodate the full worst-case ISI peak envelope entering the ADC.
   // CTLE shrinks low-frequency ISI before the ADC, reducing PAPR and slashing quantization noise!
   let adcPeakEnvelope = 0;
-  for (let k = -12; k <= 28; k++) {
+  const adcEnvMax = Math.max(48, nPost + 12);
+  for (let k = -12; k <= adcEnvMax; k++) {
     adcPeakEnvelope += Math.abs(sampleLin(pIn, peakIdx + k * samplesPerUI));
   }
   const adcFullScaleNorm = Math.max(0.08, 1.15 * adcPeakEnvelope);
@@ -1440,7 +1450,7 @@ export function solveAutoRxFFEDFE(pIn, peakIdx, samplesPerUI, hFrontEnd, freqsHz
   const adcNoiseVar = sigmaAdcNorm * sigmaAdcNorm;
 
   // Colored noise autocorrelation R_nn[lag] at integer UI lags
-  const maxLag = Math.max(floatMaxUI + 12, nPre + nPost + 12);
+  const maxLag = Math.max(effFloatMaxUI + 12, nPre + nPost + 12);
   const rNN = new Float64Array(maxLag + 1);
   for (let lag = 0; lag <= maxLag; lag++) {
     let acc = 0;
@@ -1455,7 +1465,7 @@ export function solveAutoRxFFEDFE(pIn, peakIdx, samplesPerUI, hFrontEnd, freqsHz
 
   // Helper: solve MMSE FFE given active tap lag list `tapLags` and DFE target `bVec`
   const mMin = -Math.max(14, nPre + 8);
-  const mMax = Math.max(floatMaxUI + 8, nPost + 24);
+  const mMax = Math.max(effFloatMaxUI + 8, nPost + 24);
   const nRows = mMax - mMin + 1;
 
   const runWienerSolve = (tapLags, bVec, freeDfeRows = false) => {
@@ -1508,12 +1518,6 @@ export function solveAutoRxFFEDFE(pIn, peakIdx, samplesPerUI, hFrontEnd, freqsHz
       y[r] = s;
     }
     const yMain = y[-mMin];
-    // Rescale w so yMain = pPeak (i.e. unity main-cursor reference gain) OR keep w normalized to w(0)=1?
-    // Keeping yMain scaled to pPeak makes SNR and eye voltage directly physical in mV!
-    // Wait: let's scale w so that the FFE has unity L2-like gain? No: in IEEE 802.3dj COM,
-    // noise enhancement is invariant to uniform scaling of w! Scaling w so that w(mainTap) = 1.0
-    // (or max|w| <= wMax) keeps voltage units directly comparable to the input pulse!
-    // Let's scale w by (pPeak / yMain) so main cursor matches input peak, AND report normalized w_norm = w / w(0)!
     const mainTapIdx = tapLags.indexOf(0);
     const scaleGain = Math.abs(yMain) > 1e-6 ? (pPeak / yMain) : 1.0;
     for (let j = 0; j < M; j++) w[j] *= scaleGain;
@@ -1541,12 +1545,12 @@ export function solveAutoRxFFEDFE(pIn, peakIdx, samplesPerUI, hFrontEnd, freqsHz
   // Step 2: Optional IEEE 802.3dj Floating Reflection Tap Bank discovery
   const floatLags = [];
   const floatBankLocations = [];
-  if (floatBanks > 0 && floatMaxUI > nPost + floatTapsPerBank) {
+  if (floatBanks > 0 && effFloatMaxUI > nPost + floatTapsPerBank) {
     const prelim = runWienerSolve(fixedLags, new Float64Array(nDfe), nDfe > 0 && dfeAuto);
     const used = new Set(fixedLags);
     for (let bank = 0; bank < floatBanks; bank++) {
       let bestStart = -1, bestEnergy = 0;
-      for (let start = nPost + 1; start <= floatMaxUI - floatTapsPerBank + 1; start++) {
+      for (let start = nPost + 1; start <= effFloatMaxUI - floatTapsPerBank + 1; start++) {
         let overlap = false, energy = 0;
         for (let t = 0; t < floatTapsPerBank; t++) {
           const lag = start + t;
@@ -1813,10 +1817,11 @@ export function computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxCfg) {
     return arr[i0] * (1 - f) + arr[i0 + 1] * f;
   };
   const sigmaX2 = modulation === 'PAM4' ? 5 / 9 : 1.0;
+  const rxIsiPostMax = Math.max(48, (rxCfg.ffePostTaps || 9) + 12);
   const calcStageSnr = (pArr, pIdx) => {
     const main = pArr[pIdx];
     let isiVar = 0;
-    for (let k = -12; k <= 36; k++) {
+    for (let k = -12; k <= rxIsiPostMax; k++) {
       if (k === 0) continue;
       const v = sampleLin(pArr, pIdx + k * samplesPerUI);
       isiVar += sigmaX2 * v * v;
@@ -1844,7 +1849,7 @@ export function computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxCfg) {
     const cIdx = peakFfeIdx + offUI * samplesPerUI;
     const mV = sampleLin(pAfterFFE, cIdx);
     let isi = 0;
-    for (let k = -12; k <= 36; k++) {
+    for (let k = -12; k <= rxIsiPostMax; k++) {
       if (k === 0) continue;
       let v = sampleLin(pAfterFFE, cIdx + k * samplesPerUI);
       if (rxCfg.dfeEnabled && k >= 1 && k <= solved.dfeTaps.length) {
@@ -1856,7 +1861,7 @@ export function computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxCfg) {
   }
   const eyeWidthUI = openPhases / nPhase;
 
-  // Cursor table samples (-6 .. +12 UI) across stages
+  // Cursor table samples (-5 .. +10 UI) across stages
   const cursorComparison = [];
   for (let k = -5; k <= 10; k++) {
     const vIn = sampleLin(tdTx.pEq, tdTx.peakEqIdx + k * samplesPerUI);
@@ -1938,7 +1943,7 @@ export function generateRxDFEEyeTraces(pAfterFFE, peakIdx, samplesPerUI, dfeTaps
   const ptsPer2UI = 84;
   const traces = [];
   const halfSwing = txSwingMv * 0.5;
-  const symbols = new Float64Array(numUI + 48);
+  const symbols = new Float64Array(numUI + 96);
   let lfsr = 0x5A3F1;
   const nextBit = () => {
     const bit = ((lfsr >> 0) ^ (lfsr >> 2) ^ (lfsr >> 3) ^ (lfsr >> 5)) & 1;
@@ -1961,7 +1966,7 @@ export function generateRxDFEEyeTraces(pAfterFFE, peakIdx, samplesPerUI, dfeTaps
     return pAfterFFE[i0] * (1 - f) + pAfterFFE[i0 + 1] * f;
   };
 
-  const kMin = -10, kMax = 28, kLen = kMax - kMin + 1;
+  const kMin = -10, kMax = 44, kLen = kMax - kMin + 1;
   const yMain = pAfterFFE[peakIdx] || 1e-4;
   const nDfe = dfeEnabled ? dfeTaps.length : 0;
 
@@ -2277,8 +2282,9 @@ export function computeBerEstimation(rxRes, tdTx, txCfg, rxCfg, sensCfg) {
     const effHalfEyeMv = Math.max(0, halfEyeMv - sensHalfMv);
 
     // Residual ISI RMS at this sampling phase (after DFE cancellation)
+    const isiPostMax = Math.max(48, (rxCfg.ffePostTaps || 9) + 12);
     let isiVarNorm = 0;
-    for (let k = -12; k <= 36; k++) {
+    for (let k = -12; k <= isiPostMax; k++) {
       if (k === 0) continue;
       let v = sampleLin(pAfterFFE, cIdx + k * samplesPerUI);
       if (k >= 1 && k <= dfeTaps.length) v -= dfeTaps[k - 1] * yMainPeak;

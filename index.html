@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HFSS-3D SI Studio — 3D High-Speed EM & Channel Simulator</title>
-  <meta name="description" content="HFSS-3D SI Studio: 3D High-Speed Electromagnetic & Channel Simulator with Touchstone (.s1p/.s2p/.s4p) import, 11-tap TX FFE, Channel Impulse Response, IEEE 802.3dj Receiver Equalization (CTLE, Auto-Solved RX FFE, DFE), and Modifiable RX SerDes BER Estimation." />
+  <meta name="description" content="HFSS-3D SI Studio: 3D High-Speed Electromagnetic & Channel Simulator with Touchstone (.s1p/.s2p/.s4p) import, up to 40-post TX/RX FFE, Channel Impulse Response, IEEE 802.3dj Receiver Equalization (CTLE, Auto-Solved RX FFE, DFE), and Modifiable RX SerDes BER Estimation." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='14' fill='white'%3EEM%3C/text%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -195,7 +195,7 @@
           Channel & S-Params
         </button>
         <button data-left-tab="txffe" class="left-tab-btn tab-btn flex-1 px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">
-          TX FFE (4+1+6)
+          TX FFE (&le;40 Post)
         </button>
         <button data-left-tab="solver" class="left-tab-btn tab-btn flex-1 px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">
           3D EM & Mesh
@@ -263,7 +263,10 @@
         <!-- Tap Configuration Header -->
         <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">TX FFE FIR Taps</span>
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">TX FFE FIR Taps</span>
+              <span id="ffeTapCountBadge" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">4+1+6</span>
+            </div>
             <div class="flex items-center gap-1.5">
               <button id="btnFFEAutoInner" class="px-2 py-0.5 rounded text-xs bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">MMSE Auto</button>
               <button id="btnFFEFlat" class="px-2 py-0.5 rounded text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">Bypass (0 dB)</button>
@@ -281,18 +284,20 @@
                 <option value="4" selected>4 (Max)</option>
               </select>
             </label>
-            <label class="flex items-center justify-between bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1">
-              <span class="text-[var(--muted-foreground)]">Post-Cursors</span>
-              <select id="ffePostCount" class="bg-transparent font-mono font-semibold focus:outline-none cursor-pointer">
-                <option value="0">0</option>
-                <option value="1">1</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-                <option value="4">4</option>
-                <option value="5">5</option>
-                <option value="6" selected>6 (Max)</option>
-              </select>
+            <label class="flex items-center justify-between gap-1 bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1">
+              <span class="text-[var(--muted-foreground)]">Post (0–40)</span>
+              <input id="ffePostCount" type="number" min="0" max="40" step="1" value="6" class="w-12 bg-[var(--background)] border border-[var(--border)] rounded px-1 py-0.5 font-mono font-semibold text-right text-xs focus:outline-none focus:border-[var(--primary)]" />
             </label>
+          </div>
+
+          <div class="flex items-center justify-between gap-1.5 text-[11px]">
+            <span class="text-[var(--muted-foreground)]">Quick TX Post:</span>
+            <div class="flex items-center gap-1">
+              <button type="button" data-tx-post-quick="6" class="px-1.5 py-0.5 rounded font-mono bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">6</button>
+              <button type="button" data-tx-post-quick="12" class="px-1.5 py-0.5 rounded font-mono bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">12</button>
+              <button type="button" data-tx-post-quick="24" class="px-1.5 py-0.5 rounded font-mono bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">24</button>
+              <button type="button" data-tx-post-quick="40" class="px-1.5 py-0.5 rounded font-mono bg-[var(--secondary)] border border-[var(--primary)] text-[var(--foreground)] hover:opacity-90 cursor-pointer">40 Max</button>
+            </div>
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
@@ -314,8 +319,8 @@
           </div>
         </div>
 
-        <!-- 11 Tap Sliders Container -->
-        <div id="ffeSlidersContainer" class="space-y-1.5"></div>
+        <!-- Tap Sliders Container (up to 4 Pre + Main + 40 Post = 45 Taps) -->
+        <div id="ffeSlidersContainer" class="space-y-1.5 max-h-[340px] overflow-y-auto custom-scroll pr-0.5"></div>
       </div>
 
       <!-- TAB 3: 3D EM Visualization & Solver Setup -->
@@ -540,6 +545,7 @@
             <option value="kr_cr_200g">IEEE 802.3dj KR/CR (15+8F Auto FFE, 1-Tap DFE ≤0.50)</option>
             <option value="c2m_tdecq">IEEE 802.3dj C2M / TDECQ (15T Auto FFE, 1-Tap DFE ≤0.30)</option>
             <option value="heavy_dsp">IEEE 802.3dj Heavy DSP (24+8F Auto FFE, 4-Tap DFE)</option>
+            <option value="long_reach_40post">Extended Long-Reach DSP (40-Post Auto FFE + 1-Tap DFE)</option>
           </select>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             <button id="btnRxAutoOpt" class="px-2.5 py-1.5 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
@@ -624,11 +630,11 @@
               <input id="rxFfePre" type="range" min="1" max="8" step="1" value="5" class="w-full accent-[var(--primary)]" />
             </div>
             <div class="space-y-0.5">
-              <div class="flex justify-between text-[11px]">
-                <span class="text-[var(--muted-foreground)]">Fixed Post-Taps</span>
-                <span id="rxFfePostOut" class="font-mono font-medium">9</span>
+              <div class="flex items-center justify-between gap-1 text-[11px]">
+                <span class="text-[var(--muted-foreground)] truncate">Post-Taps (&le;40)</span>
+                <input id="rxFfePostNum" type="number" min="1" max="40" step="1" value="9" class="w-11 bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-1 py-0.5 font-mono text-[10px] text-right tabular-nums" />
               </div>
-              <input id="rxFfePost" type="range" min="4" max="20" step="1" value="9" class="w-full accent-[var(--primary)]" />
+              <input id="rxFfePost" type="range" min="1" max="40" step="1" value="9" class="w-full accent-[var(--primary)]" />
             </div>
             <div class="space-y-0.5">
               <div class="flex justify-between text-[11px]">
@@ -1448,12 +1454,15 @@
       const uiPs = uiSec * 1e12;
       const nyquistHz = baudGHz * 0.5e9;
 
+      const nPreActive = Math.max(0, Math.min(4, preCount));
+      const nPostActive = Math.max(0, Math.min(40, postCount));
+      const maxPostDisplay = Math.max(6, nPostActive);
       const rawTaps = [];
-      for (let k = -4; k <= 6; k++) {
+      for (let k = -4; k <= maxPostDisplay; k++) {
         let w = 0;
-        if (k < 0) w = Math.abs(k) <= preCount ? (preCursors[4 + k] || 0) : 0;
+        if (k < 0) w = Math.abs(k) <= nPreActive ? (preCursors[4 + k] || 0) : 0;
         else if (k === 0) w = mainCursor;
-        else w = k <= postCount ? (postCursors[k - 1] || 0) : 0;
+        else w = k <= nPostActive ? (postCursors[k - 1] || 0) : 0;
         rawTaps.push({ k, w });
       }
       let l1 = rawTaps.reduce((a, t) => a + Math.abs(t.w), 0);
@@ -1554,17 +1563,18 @@
       };
       const samplesPerUI = uiSec / dt;
       const cursorSamplesRaw = [], cursorSamplesEq = [];
-      for (let k = -4; k <= 6; k++) {
+      for (let k = -4; k <= maxPostDisplay; k++) {
         const iR = peakRawIdx + k * samplesPerUI;
         const iE = peakEqIdx + k * samplesPerUI;
         cursorSamplesRaw.push({ k, tPs: iR * dtPs, val: sampleLin(pRaw, iR) });
         cursorSamplesEq.push({ k, tPs: iE * dtPs, val: sampleLin(pEq, iE) });
       }
 
+      const pdaPostMax = Math.max(48, nPostActive + 12);
       const computePDA = (pArr, pIdx) => {
         const main = pArr[pIdx];
         let preISI = 0, postISI = 0;
-        for (let k = -12; k <= 28; k++) {
+        for (let k = -12; k <= pdaPostMax; k++) {
           if (k === 0) continue;
           const v = Math.abs(sampleLin(pArr, pIdx + k * samplesPerUI));
           if (k < 0) preISI += v; else postISI += v;
@@ -1579,7 +1589,7 @@
           const center = pIdx + (-0.5 + (s + 0.5) / nPhase) * samplesPerUI;
           const mV = sampleLin(pArr, center);
           let isi = 0;
-          for (let k = -10; k <= 24; k++) if (k !== 0) isi += Math.abs(sampleLin(pArr, center + k * samplesPerUI));
+          for (let k = -10; k <= pdaPostMax; k++) if (k !== 0) isi += Math.abs(sampleLin(pArr, center + k * samplesPerUI));
           if ((modulation === 'PAM4' ? mV / 3 - isi : mV - isi) > 0) openPhases++;
         }
         const eyeWidthUI = openPhases / nPhase;
@@ -1605,7 +1615,7 @@
 
     function optimizeTXFFE(pRaw, peakRawIdx, samplesPerUI, preCount, postCount, lambda = 1e-4) {
       const nPre = Math.max(0, Math.min(4, preCount));
-      const nPost = Math.max(0, Math.min(6, postCount));
+      const nPost = Math.max(0, Math.min(40, postCount));
       const nTaps = nPre + 1 + nPost;
       const sampleLin = (idxF) => {
         const i0 = Math.floor(idxF);
@@ -1613,7 +1623,7 @@
         const f = idxF - i0;
         return pRaw[i0] * (1 - f) + pRaw[i0 + 1] * f;
       };
-      const mMin = -8, mMax = 18, nRows = mMax - mMin + 1;
+      const mMin = -8, mMax = Math.max(18, nPost + 16), nRows = mMax - mMin + 1;
       const P = Array.from({ length: nRows }, () => new Float64Array(nTaps));
       const target = new Float64Array(nRows);
       for (let r = 0; r < nRows; r++) {
@@ -1655,11 +1665,11 @@
       for (let i = 0; i < nTaps; i++) l1 += Math.abs(x[i]);
       if (l1 < 1e-9) l1 = 1;
       const sign = x[nPre] < 0 ? -1 : 1;
-      const preCursors = [0, 0, 0, 0], postCursors = [0, 0, 0, 0, 0, 0];
+      const preCursors = [0, 0, 0, 0], postCursors = new Array(40).fill(0);
       let mainCursor = 1;
       for (let j = 0; j < nTaps; j++) {
         const k = -nPre + j;
-        const val = Number(((sign * x[j]) / l1).toFixed(3));
+        const val = Number(((sign * x[j]) / l1).toFixed(4));
         if (k < 0) preCursors[4 + k] = val;
         else if (k === 0) mainCursor = val;
         else postCursors[k - 1] = val;
@@ -1671,7 +1681,7 @@
       const ptsPer2UI = 84;
       const traces = [];
       const halfSwing = txSwingMv * 0.5;
-      const symbols = new Float64Array(numUI + 40);
+      const symbols = new Float64Array(numUI + 96);
       let lfsr = 0x5A3F1;
       const nextBit = () => {
         const bit = ((lfsr >> 0) ^ (lfsr >> 2) ^ (lfsr >> 3) ^ (lfsr >> 5)) & 1;
@@ -1692,7 +1702,7 @@
         const f = idxF - i0;
         return pArr[i0] * (1 - f) + pArr[i0 + 1] * f;
       };
-      const kMin = -6, kMax = 14, kLen = kMax - kMin + 1;
+      const kMin = -8, kMax = 44, kLen = kMax - kMin + 1;
       const kernel = Array.from({ length: ptsPer2UI }, (_, s) => {
         const phaseUI = -1.0 + (2.0 * s) / (ptsPer2UI - 1);
         const row = new Float64Array(kLen);
@@ -1764,6 +1774,13 @@
         dfeEnabled: true, dfeTaps: 4, dfeBMax: 0.55, dfeAuto: true,
         dfeManualB: [0.30, 0.12, 0.06, 0.03, 0, 0, 0, 0], noisePsdMvRms: 3.2, adcEnob: 6.5,
       },
+      long_reach_40post: {
+        name: 'Extended Long-Reach DSP (40-Post Auto FFE + 1-Tap DFE)',
+        ctleEnabled: true, ctleMode: '8023dj_std', g1Db: -6, g2Db: -1, frRatio: 0.556,
+        ffePreTaps: 5, ffePostTaps: 40, floatBanks: 0, floatTapsPerBank: 4, floatMaxUI: 60, wMax: 1.8,
+        dfeEnabled: true, dfeTaps: 1, dfeBMax: 0.50, dfeAuto: true,
+        dfeManualB: [0.25, 0, 0, 0, 0, 0, 0, 0], noisePsdMvRms: 2.1, adcEnob: 6.8,
+      },
     };
 
     function computeRxCTLEAndFilter(freqsHz, baudHz, rxCfg) {
@@ -1804,8 +1821,9 @@
         dfeManualB = [], noisePsdMvRms = 3.2, adcEnob = 6.5,
       } = rxCfg;
       const nPre = Math.max(0, Math.min(8, ffePreTaps));
-      const nPost = Math.max(1, Math.min(24, ffePostTaps));
+      const nPost = Math.max(1, Math.min(40, ffePostTaps));
       const nDfe = dfeEnabled ? Math.max(0, Math.min(8, dfeTaps)) : 0;
+      const effFloatMaxUI = Math.max(floatMaxUI, nPost + floatBanks * floatTapsPerBank + 8);
       const sampleLin = (arr, idxF) => {
         const i0 = Math.floor(idxF);
         if (i0 < 0 || i0 >= arr.length - 1) return 0;
@@ -1825,14 +1843,15 @@
       const ctleNoiseGain2 = psdColoredSum / Math.max(1, psdWhiteSum);
 
       let adcPeakEnvelope = 0;
-      for (let k = -12; k <= 28; k++) adcPeakEnvelope += Math.abs(sampleLin(pIn, peakIdx + k * samplesPerUI));
+      const adcEnvMax = Math.max(48, nPost + 12);
+      for (let k = -12; k <= adcEnvMax; k++) adcPeakEnvelope += Math.abs(sampleLin(pIn, peakIdx + k * samplesPerUI));
       const adcFullScaleNorm = Math.max(0.08, 1.15 * adcPeakEnvelope);
       const sigmaAdcNorm = adcFullScaleNorm / (Math.sqrt(12) * Math.pow(2, Math.max(4, adcEnob)));
       const sigmaThermalNorm = noisePsdMvRms / Math.max(50, halfSwing);
       const baseNoiseVar = sigmaThermalNorm * sigmaThermalNorm;
       const adcNoiseVar = sigmaAdcNorm * sigmaAdcNorm;
 
-      const maxLag = Math.max(floatMaxUI + 12, nPre + nPost + 12);
+      const maxLag = Math.max(effFloatMaxUI + 12, nPre + nPost + 12);
       const rNN = new Float64Array(maxLag + 1);
       for (let lag = 0; lag <= maxLag; lag++) {
         let acc = 0;
@@ -1844,7 +1863,7 @@
       }
 
       const mMin = -Math.max(14, nPre + 8);
-      const mMax = Math.max(floatMaxUI + 8, nPost + 24);
+      const mMax = Math.max(effFloatMaxUI + 8, nPost + 24);
       const nRows = mMax - mMin + 1;
 
       const runWienerSolve = (tapLags, bVec, freeDfeRows = false) => {
@@ -1902,12 +1921,12 @@
       const fixedLags = [];
       for (let k = -nPre; k <= nPost; k++) fixedLags.push(k);
       const floatLags = [], floatBankLocations = [];
-      if (floatBanks > 0 && floatMaxUI > nPost + floatTapsPerBank) {
+      if (floatBanks > 0 && effFloatMaxUI > nPost + floatTapsPerBank) {
         const prelim = runWienerSolve(fixedLags, new Float64Array(nDfe), nDfe > 0 && dfeAuto);
         const used = new Set(fixedLags);
         for (let bank = 0; bank < floatBanks; bank++) {
           let bestStart = -1, bestEnergy = 0;
-          for (let start = nPost + 1; start <= floatMaxUI - floatTapsPerBank + 1; start++) {
+          for (let start = nPost + 1; start <= effFloatMaxUI - floatTapsPerBank + 1; start++) {
             let overlap = false, energy = 0;
             for (let t = 0; t < floatTapsPerBank; t++) {
               const lag = start + t;
@@ -2076,10 +2095,11 @@
         return arr[i0] * (1 - f) + arr[i0 + 1] * f;
       };
       const sigmaX2 = modulation === 'PAM4' ? 5 / 9 : 1.0;
+      const rxIsiPostMax = Math.max(48, (rxCfg.ffePostTaps || 9) + 12);
       const calcStageSnr = (pArr, pIdx) => {
         const main = pArr[pIdx];
         let isiVar = 0;
-        for (let k = -12; k <= 36; k++) if (k !== 0) { const v = sampleLin(pArr, pIdx + k * samplesPerUI); isiVar += sigmaX2 * v * v; }
+        for (let k = -12; k <= rxIsiPostMax; k++) if (k !== 0) { const v = sampleLin(pArr, pIdx + k * samplesPerUI); isiVar += sigmaX2 * v * v; }
         const nNorm = (rxCfg.noisePsdMvRms || 3.2) / Math.max(50, txSwingMv * 0.5);
         return 10 * Math.log10(Math.max(1e-9, sigmaX2 * main * main) / Math.max(1e-12, isiVar + nNorm * nNorm));
       };
@@ -2097,7 +2117,7 @@
         const cIdx = peakFfeIdx + (-0.5 + (s + 0.5) / nPhase) * samplesPerUI;
         const mV = sampleLin(pAfterFFE, cIdx);
         let isi = 0;
-        for (let k = -12; k <= 36; k++) {
+        for (let k = -12; k <= rxIsiPostMax; k++) {
           if (k === 0) continue;
           let v = sampleLin(pAfterFFE, cIdx + k * samplesPerUI);
           if (rxCfg.dfeEnabled && k >= 1 && k <= solved.dfeTaps.length) v -= solved.dfeTaps[k - 1] * pAfterFFE[peakFfeIdx];
@@ -2135,7 +2155,7 @@
 
     function generateRxDFEEyeTraces(pAfterFFE, peakIdx, samplesPerUI, dfeTaps, dfeEnabled, modulation, txSwingMv, postNoiseRmsMv = 3.0, numUI = 120) {
       const ptsPer2UI = 84, traces = [], halfSwing = txSwingMv * 0.5;
-      const symbols = new Float64Array(numUI + 48);
+      const symbols = new Float64Array(numUI + 96);
       let lfsr = 0x5A3F1;
       const nextBit = () => { const bit = ((lfsr >> 0) ^ (lfsr >> 2) ^ (lfsr >> 3) ^ (lfsr >> 5)) & 1; lfsr = (lfsr >> 1) | (bit << 18); return bit; };
       for (let i = 0; i < symbols.length; i++) {
@@ -2143,7 +2163,7 @@
         else symbols[i] = nextBit() ? 1 : -1;
       }
       const sampleLin = (idxF) => { const i0 = Math.floor(idxF); if (i0 < 0 || i0 >= pAfterFFE.length - 1) return 0; const f = idxF - i0; return pAfterFFE[i0] * (1 - f) + pAfterFFE[i0 + 1] * f; };
-      const kMin = -10, kMax = 28, kLen = kMax - kMin + 1;
+      const kMin = -10, kMax = 44, kLen = kMax - kMin + 1;
       const yMain = pAfterFFE[peakIdx] || 1e-4;
       const nDfe = dfeEnabled ? dfeTaps.length : 0;
       const kernel = Array.from({ length: ptsPer2UI }, (_, s) => {
@@ -2473,8 +2493,9 @@
         const mVal = sampleLin(pAfterFFE, cIdx);
         const halfEyeMv = (mVal / levelDiv) * halfSwing;
         const effHalfEyeMv = Math.max(0, halfEyeMv - sensHalfMv);
+        const isiPostMax = Math.max(48, (rxCfg.ffePostTaps || 9) + 12);
         let isiVarNorm = 0;
-        for (let k = -12; k <= 36; k++) {
+        for (let k = -12; k <= isiPostMax; k++) {
           if (k === 0) continue;
           let v = sampleLin(pAfterFFE, cIdx + k * samplesPerUI);
           if (k >= 1 && k <= dfeTaps.length) v -= dfeTaps[k - 1] * yMainPeak;
@@ -3009,28 +3030,43 @@
       `;
     }
 
+    function ensurePostCursorsLen(arr, len = 40) {
+      const out = Array.isArray(arr) ? arr : [];
+      while (out.length < len) out.push(0);
+      return out;
+    }
+
     function renderFFESliders() {
       const box = document.getElementById('ffeSlidersContainer');
       box.innerHTML = '';
+      state.tx.postCursors = ensurePostCursorsLen(state.tx.postCursors, 40);
+      const nPost = Math.max(0, Math.min(40, state.tx.postCount || 0));
+      const nPre = Math.max(0, Math.min(4, state.tx.preCount || 0));
+      const badgeEl = document.getElementById('ffeTapCountBadge');
+      if (badgeEl) badgeEl.textContent = `${nPre}+1+${nPost} (${nPre + 1 + nPost}T)`;
+
       const defs = [
         { k: -4, label: 'Pre-4  c(-4)', kind: 'pre', idx: 0 },
         { k: -3, label: 'Pre-3  c(-3)', kind: 'pre', idx: 1 },
         { k: -2, label: 'Pre-2  c(-2)', kind: 'pre', idx: 2 },
         { k: -1, label: 'Pre-1  c(-1)', kind: 'pre', idx: 3 },
         { k: 0, label: 'MAIN   c(0)', kind: 'main', idx: 0 },
-        { k: 1, label: 'Post-1 c(+1)', kind: 'post', idx: 0 },
-        { k: 2, label: 'Post-2 c(+2)', kind: 'post', idx: 1 },
-        { k: 3, label: 'Post-3 c(+3)', kind: 'post', idx: 2 },
-        { k: 4, label: 'Post-4 c(+4)', kind: 'post', idx: 3 },
-        { k: 5, label: 'Post-5 c(+5)', kind: 'post', idx: 4 },
-        { k: 6, label: 'Post-6 c(+6)', kind: 'post', idx: 5 },
       ];
+      const showPost = Math.max(6, nPost);
+      for (let p = 1; p <= showPost; p++) {
+        const padSp = p < 10 ? ' ' : '';
+        defs.push({ k: p, label: `Post-${p}${padSp} c(+${p})`, kind: 'post', idx: p - 1 });
+      }
 
       defs.forEach((d) => {
         const active = d.kind === 'main'
-          || (d.kind === 'pre' && Math.abs(d.k) <= state.tx.preCount)
-          || (d.kind === 'post' && d.k <= state.tx.postCount);
-        const val = d.kind === 'main' ? state.tx.mainCursor : d.kind === 'pre' ? state.tx.preCursors[d.idx] : state.tx.postCursors[d.idx];
+          || (d.kind === 'pre' && Math.abs(d.k) <= nPre)
+          || (d.kind === 'post' && d.k <= nPost);
+        const val = d.kind === 'main'
+          ? state.tx.mainCursor
+          : d.kind === 'pre'
+            ? (state.tx.preCursors[d.idx] || 0)
+            : (state.tx.postCursors[d.idx] || 0);
         const min = d.kind === 'main' ? 0.1 : -0.5;
         const max = d.kind === 'main' ? 1.0 : 0.5;
 
@@ -3054,7 +3090,10 @@
         const v = Number.isFinite(val) ? val : 0;
         if (kind === 'main') state.tx.mainCursor = v;
         else if (kind === 'pre') state.tx.preCursors[idx] = v;
-        else state.tx.postCursors[idx] = v;
+        else {
+          state.tx.postCursors = ensurePostCursorsLen(state.tx.postCursors, 40);
+          state.tx.postCursors[idx] = v;
+        }
         if (syncTarget) syncTarget.value = syncTarget.type === 'number' ? v.toFixed(3) : v;
         runSimulation(false);
       };
@@ -3090,7 +3129,7 @@
       ctx.fillStyle = th.card;
       ctx.fillRect(0, 0, w, h);
 
-      const padL = 14, padR = 14, padT = 12, padB = 18;
+      const padL = 12, padR = 12, padT = 10, padB = 18;
       const plotW = w - padL - padR, plotH = h - padT - padB;
       const yZero = padT + plotH * 0.65;
 
@@ -3099,20 +3138,25 @@
       ctx.beginPath(); ctx.moveTo(padL, yZero); ctx.lineTo(w - padR, yZero); ctx.stroke();
 
       const taps = td.taps;
-      const stepX = plotW / taps.length;
+      const dense = taps.length > 16;
+      const stepX = plotW / Math.max(1, taps.length);
+      const labelStep = taps.length > 30 ? 5 : taps.length > 16 ? 2 : 1;
       taps.forEach((t, i) => {
         const cx = padL + (i + 0.5) * stepX;
         const barH = (t.w / 1.0) * (plotH * 0.62);
         ctx.strokeStyle = t.k === 0 ? th.primary : t.k < 0 ? th.chart3 : th.chart2;
         ctx.fillStyle = ctx.strokeStyle;
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = dense ? 1.5 : 2.5;
         ctx.beginPath(); ctx.moveTo(cx, yZero); ctx.lineTo(cx, yZero - barH); ctx.stroke();
-        ctx.beginPath(); ctx.arc(cx, yZero - barH, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, yZero - barH, dense ? 1.9 : 3.2, 0, Math.PI * 2); ctx.fill();
 
-        ctx.fillStyle = th.muted;
-        ctx.font = '10px monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(t.k === 0 ? '0' : (t.k > 0 ? `+${t.k}` : `${t.k}`), cx, h - 4);
+        const showLbl = !dense || t.k === 0 || t.k === -4 || (t.k > 0 && (t.k % labelStep === 0 || i === taps.length - 1));
+        if (showLbl) {
+          ctx.fillStyle = th.muted;
+          ctx.font = dense ? '9px monospace' : '10px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(t.k === 0 ? '0' : (t.k > 0 ? `+${t.k}` : `${t.k}`), cx, h - 4);
+        }
       });
     }
 
@@ -4040,7 +4084,7 @@
         reader.readAsText(file);
       });
 
-      // Auto-Optimize TX FFE (4 Pre + Main + 6 Post)
+      // Auto-Optimize TX FFE (Up to 4 Pre + Main + 40 Post)
       const doAutoFFE = () => {
         if (!state.sim.td) return;
         const opt = optimizeTXFFE(state.sim.td.pRaw, state.sim.td.peakRawIdx, state.sim.td.samplesPerUI, state.tx.preCount, state.tx.postCount);
@@ -4055,7 +4099,7 @@
       document.getElementById('btnFFEFlat').addEventListener('click', () => {
         state.tx.preCursors = [0, 0, 0, 0];
         state.tx.mainCursor = 1.0;
-        state.tx.postCursors = [0, 0, 0, 0, 0, 0];
+        state.tx.postCursors = new Array(40).fill(0);
         renderFFESliders();
         runSimulation(false);
       });
@@ -4066,7 +4110,23 @@
       document.getElementById('txSwing').addEventListener('change', (e) => { state.tx.txSwingMv = Math.max(200, Math.min(1600, parseFloat(e.target.value) || 800)); runSimulation(false); });
       document.getElementById('txRiseTime').addEventListener('change', (e) => { state.tx.riseTimePs = Math.max(2, Math.min(40, parseFloat(e.target.value) || 10)); runSimulation(false); });
       document.getElementById('ffePreCount').addEventListener('change', (e) => { state.tx.preCount = parseInt(e.target.value, 10); renderFFESliders(); runSimulation(false); });
-      document.getElementById('ffePostCount').addEventListener('change', (e) => { state.tx.postCount = parseInt(e.target.value, 10); renderFFESliders(); runSimulation(false); });
+      const applyTxPostCount = (rawVal) => {
+        const v = Math.max(0, Math.min(40, parseInt(rawVal, 10) || 0));
+        state.tx.postCount = v;
+        state.tx.postCursors = ensurePostCursorsLen(state.tx.postCursors, 40);
+        const inp = document.getElementById('ffePostCount');
+        if (inp) inp.value = String(v);
+        renderFFESliders();
+        runSimulation(false);
+      };
+      document.getElementById('ffePostCount').addEventListener('change', (e) => applyTxPostCount(e.target.value));
+      document.getElementById('ffePostCount').addEventListener('input', (e) => {
+        const parsed = parseInt(e.target.value, 10);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 40) applyTxPostCount(parsed);
+      });
+      document.querySelectorAll('[data-tx-post-quick]').forEach((btn) => {
+        btn.addEventListener('click', () => applyTxPostCount(btn.dataset.txPostQuick));
+      });
       document.getElementById('ffeNormalize').addEventListener('change', (e) => { state.tx.normalizeTaps = e.target.checked; runSimulation(false); });
 
       // 3D & Solver Controls
@@ -4343,7 +4403,8 @@
       document.getElementById('rxFfePre').value = rx.ffePreTaps;
       document.getElementById('rxFfePreOut').textContent = String(rx.ffePreTaps);
       document.getElementById('rxFfePost').value = rx.ffePostTaps;
-      document.getElementById('rxFfePostOut').textContent = String(rx.ffePostTaps);
+      const rxPostNumEl = document.getElementById('rxFfePostNum');
+      if (rxPostNumEl) rxPostNumEl.value = String(rx.ffePostTaps);
       document.getElementById('rxFloatBanks').value = rx.floatBanks;
       document.getElementById('rxFloatBanksOut').textContent = String(rx.floatBanks);
       document.getElementById('rxWmax').value = rx.wMax;
@@ -4720,16 +4781,20 @@
       ctx.strokeStyle = th.border; ctx.strokeRect(pad.l, pad.t, pw, ph);
 
       const y0 = toY(0);
+      const dense = allItems.length > 26;
+      const labelStep = allItems.length > 42 ? 5 : allItems.length > 26 ? 3 : allItems.length > 22 ? 2 : 1;
       const stepX = pw / Math.max(1, allItems.length);
       allItems.forEach((it, idx) => {
         const cx = pad.l + (idx + 0.5) * stepX;
         const cy = toY(it.val);
         const col = it.kind === 'main' ? th.primary : it.kind === 'pre' ? th.chart3 : it.kind === 'float' ? th.chart5 : it.kind === 'dfe' ? th.chart4 : th.chart2;
-        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2.2;
+        ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = dense ? 1.4 : 2.2;
         ctx.beginPath(); ctx.moveTo(cx, y0); ctx.lineTo(cx, cy); ctx.stroke();
-        ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
-        if (allItems.length <= 22 || idx % 2 === 0 || it.kind === 'main' || it.kind === 'dfe') {
-          ctx.fillStyle = th.muted; ctx.font = '9px monospace'; ctx.textAlign = 'center';
+        ctx.beginPath(); ctx.arc(cx, cy, dense ? 2.0 : 3.0, 0, Math.PI * 2); ctx.fill();
+        const nearEndDfe = dense && it.kind !== 'dfe' && allItems[allItems.length - 1]?.kind === 'dfe' && idx >= allItems.length - 3;
+        const showLbl = !nearEndDfe && (labelStep === 1 || idx % labelStep === 0 || it.kind === 'main' || (it.kind === 'dfe' && idx === allItems.length - 1));
+        if (showLbl) {
+          ctx.fillStyle = th.muted; ctx.font = dense ? '8.5px monospace' : '9px monospace'; ctx.textAlign = 'center';
           ctx.fillText(it.label, cx, h - 8);
         }
       });
@@ -4849,7 +4914,20 @@
       });
 
       bindRx('rxFfePre', (e) => { state.rx.ffePreTaps = parseInt(e.target.value, 10); document.getElementById('rxFfePreOut').textContent = String(state.rx.ffePreTaps); runRxEqualization(); });
-      bindRx('rxFfePost', (e) => { state.rx.ffePostTaps = parseInt(e.target.value, 10); document.getElementById('rxFfePostOut').textContent = String(state.rx.ffePostTaps); runRxEqualization(); });
+      const applyRxPostTaps = (rawVal) => {
+        const v = Math.max(1, Math.min(40, parseInt(rawVal, 10) || 1));
+        state.rx.ffePostTaps = v;
+        document.getElementById('rxFfePost').value = String(v);
+        const numEl = document.getElementById('rxFfePostNum');
+        if (numEl) numEl.value = String(v);
+        runRxEqualization();
+      };
+      bindRx('rxFfePost', (e) => applyRxPostTaps(e.target.value));
+      bindRx('rxFfePostNum', (e) => {
+        const parsed = parseInt(e.target.value, 10);
+        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 40) applyRxPostTaps(parsed);
+      });
+      bindRxChg('rxFfePostNum', (e) => applyRxPostTaps(e.target.value));
       bindRx('rxFloatBanks', (e) => { state.rx.floatBanks = parseInt(e.target.value, 10); document.getElementById('rxFloatBanksOut').textContent = String(state.rx.floatBanks); runRxEqualization(); });
       bindRx('rxWmax', (e) => { state.rx.wMax = parseFloat(e.target.value); document.getElementById('rxWmaxOut').textContent = state.rx.wMax.toFixed(2); runRxEqualization(); });
       bindRxChg('rxDfeEnabled', (e) => { state.rx.dfeEnabled = e.target.checked; renderRxDfeManualSliders(); runRxEqualization(); });

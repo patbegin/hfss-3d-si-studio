@@ -248,3 +248,40 @@ import {
   assert.ok(berCondor.bathtub.length === 41, 'Expected 41-point horizontal BER bathtub');
   assert.ok(berCondor.widthAt1e4UI >= 0.10, `Expected open KP4 FEC bathtub width >= 0.10 UI, got ${berCondor.widthAt1e4UI}`);
 }
+
+// 7. Test 40 Post-Cursors on TX FFE and 40 Fixed Post-Cursors on Auto RX FFE
+{
+  console.log('\nTesting 40 Post-Cursors on TX FFE & 40 Fixed Post-Cursors on Auto RX FFE...');
+  const blocksStub = [
+    { id: 'tx_pad', name: 'TX Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 12, padLengthMil: 28, dielectricHMil: 4.5, er: 3.4, tand: 0.004, gndVoidPercent: 45 } },
+    { id: 'tx_via', name: 'TX Via (Stub)', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 8, viaPadDiaMil: 18, antipadDiaMil: 38, signalDepthMil: 22, stubLengthMil: 35, er: 3.4, tand: 0.004, gndViaPitchMil: 40 } },
+    { id: 'trace1', name: 'Main Trace', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 180, widthMil: 5.0, heightMil: 4.5, thicknessMil: 1.4, er: 3.4, tand: 0.004, roughnessUm: 0.7, topology: 'stripline', targetZ0: 50 } },
+    { id: 'conn', name: 'Connector', type: 'connector', enabled: true, mode: 'parametric', params: { pinLengthMm: 8.5, matingImpedance: 52, housingEr: 3.2, housingTand: 0.006, launchCapFf: 120, matingIndNh: 0.45, resonanceGhz: 38, insertionLossAt10G: 0.55 } },
+    { id: 'trace2', name: 'RX Trace', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 90, widthMil: 5.0, heightMil: 4.5, thicknessMil: 1.4, er: 3.4, tand: 0.004, roughnessUm: 0.7, topology: 'stripline', targetZ0: 50 } },
+  ];
+  const freqSim = simulateChannelFrequency(blocksStub, { nFreq: 512, fMaxGHz: 64, z0: 50 });
+  const txBase = {
+    dataRateGbps: 112, modulation: 'PAM4', riseTimePs: 5.0, txSwingMv: 850, windowType: 'tukey',
+    preCursors: [0, 0, 0, 0], mainCursor: 1.0, postCursors: new Array(40).fill(0),
+    preCount: 4, postCount: 40, normalizeTaps: true,
+  };
+  const tdRaw = computeTimeDomainAndFFE(freqSim, txBase);
+  const optTx40 = optimizeTXFFE(tdRaw.pRaw, tdRaw.peakRawIdx, tdRaw.samplesPerUI, 4, 40);
+  assert.equal(optTx40.postCursors.length, 40, `Expected 40 TX post-cursors, got ${optTx40.postCursors.length}`);
+
+  const tdEq40 = computeTimeDomainAndFFE(freqSim, { ...txBase, ...optTx40 });
+  assert.equal(tdEq40.taps.length, 45, `Expected 45 total TX taps (4 pre + 1 main + 40 post), got ${tdEq40.taps.length}`);
+  assert.ok(tdEq40.cursorSamplesEq.length === 45, `Expected 45 cursor samples (-4..+40), got ${tdEq40.cursorSamplesEq.length}`);
+  assert.ok(tdEq40.pdaEq.snrDb > tdRaw.pdaRaw.snrDb + 5, `Expected 40-post TX FFE to improve SNR strongly: raw=${tdRaw.pdaRaw.snrDb.toFixed(2)} dB -> eq=${tdEq40.pdaEq.snrDb.toFixed(2)} dB`);
+
+  // RX Auto-FFE with 40 fixed post-cursors (+ 5 pre + 1 main = 46 fixed taps)
+  const rxCfg40 = { ...IEEE8023DJ_RX_PRESETS.long_reach_40post, floatBanks: 1 };
+  const rxRes40 = computeRxEqualization8023dj(freqSim, tdEq40, { ...txBase, ...optTx40 }, rxCfg40);
+  const maxFixedLag = rxRes40.ffeTaps.filter((t) => !t.isFloat).reduce((m, t) => Math.max(m, t.k), 0);
+  assert.equal(maxFixedLag, 40, `Expected RX FFE fixed post-cursor max lag = 40, got ${maxFixedLag}`);
+  assert.ok(rxRes40.ffeTaps.length >= 46, `Expected >= 46 RX FFE taps, got ${rxRes40.ffeTaps.length}`);
+  assert.ok(rxRes40.comDb > 2.0, `Expected positive COM with 40-post RX FFE, got ${rxRes40.comDb.toFixed(2)} dB`);
+
+  console.log(`  [PASS] TX FFE 4+1+40 (45 taps): Pulse SNR ${tdRaw.pdaRaw.snrDb.toFixed(2)} dB -> ${tdEq40.pdaEq.snrDb.toFixed(2)} dB (post-1=${optTx40.postCursors[0].toFixed(4)}, post-40=${optTx40.postCursors[39].toFixed(4)})`);
+  console.log(`  [PASS] RX FFE 5+1+40 (+ float): Solved ${rxRes40.ffeTaps.length} taps (max fixed post=+${maxFixedLag}), COM=${rxRes40.comDb.toFixed(2)} dB, SNR=${rxRes40.snrPostDfeDb.toFixed(2)} dB`);
+}
