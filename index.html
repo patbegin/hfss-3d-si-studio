@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HFSS-3D SI Studio — 3D High-Speed EM & Channel Simulator</title>
-  <meta name="description" content="HFSS-3D SI Studio: 3D High-Speed Electromagnetic & Channel Simulator with Touchstone (.s1p/.s2p/.s4p) import, 11-tap TX FFE, Channel Impulse Response, and IEEE 802.3dj Receiver Equalization (CTLE, Auto-Solved RX FFE, DFE)." />
+  <meta name="description" content="HFSS-3D SI Studio: 3D High-Speed Electromagnetic & Channel Simulator with Touchstone (.s1p/.s2p/.s4p) import, 11-tap TX FFE, Channel Impulse Response, IEEE 802.3dj Receiver Equalization (CTLE, Auto-Solved RX FFE, DFE), and Broadcom Condor Sensitivity BER Estimation." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='14' fill='white'%3EEM%3C/text%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -672,10 +672,107 @@
           </label>
           <div id="rxDfeManualBox" class="hidden space-y-1 pt-1"></div>
         </div>
+
+        <!-- 4. Silicon Receiver Sensitivity & BER Model (Broadcom Condor) -->
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between border-b border-[var(--border)] pb-1.5">
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">4. Silicon Sensitivity &amp; BER</span>
+            <span id="rxSensClassBadge" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--secondary)] border border-[var(--primary)] text-[var(--foreground)]">CONDOR 3nm</span>
+          </div>
+          <label class="block space-y-0.5">
+            <span class="text-[11px] text-[var(--muted-foreground)]">Receiver Silicon Sensitivity Profile</span>
+            <select id="rxSensProfile" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs">
+              <option value="broadcom_condor" selected>Broadcom Condor (3nm 224G PAM4 DSP Class)</option>
+              <option value="broadcom_peregrine">Broadcom Peregrine (5nm 112G PAM4 DSP Class)</option>
+              <option value="ieee_8023dj_ref">IEEE 802.3dj Reference RX (Conservative Spec)</option>
+            </select>
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">Slicer Sens (mVppd)</span>
+                <span id="rxSensMvOut" class="font-mono font-medium">4.5 mV</span>
+              </div>
+              <input id="rxSensMv" type="range" min="1.5" max="15.0" step="0.5" value="4.5" class="w-full accent-[var(--primary)]" />
+            </div>
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">RX RJ &sigma; (fs)</span>
+                <span id="rxJitterFsOut" class="font-mono font-medium">115 fs</span>
+              </div>
+              <input id="rxJitterFs" type="range" min="40" max="400" step="5" value="115" class="w-full accent-[var(--primary)]" />
+            </div>
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">MLSD Gain (dB)</span>
+                <span id="rxMlsdOut" class="font-mono font-medium">+1.2 dB</span>
+              </div>
+              <input id="rxMlsdGain" type="range" min="0.0" max="2.5" step="0.1" value="1.2" class="w-full accent-[var(--primary)]" />
+            </div>
+            <div class="space-y-0.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-[var(--muted-foreground)]">Impl. Penalty (dB)</span>
+                <span id="rxImplPenOut" class="font-mono font-medium">1.0 dB</span>
+              </div>
+              <input id="rxImplPen" type="range" min="0.0" max="3.0" step="0.1" value="1.0" class="w-full accent-[var(--primary)]" />
+            </div>
+          </div>
+          <label class="flex items-center gap-1.5 cursor-pointer text-[11px]">
+            <input id="rxMlsdEnabled" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span>Enable Condor DSP MLSD Sequence Detector</span>
+          </label>
+          <p class="text-[10px] text-[var(--muted-foreground)] leading-snug">
+            Modeled 3nm Broadcom Condor sensitivity class (all fields editable to match NDA silicon datasheet).
+          </p>
+        </div>
       </aside>
 
-      <!-- Right Column: 4-Panel IEEE 802.3dj Receiver Scientific Visualizations -->
+      <!-- Right Column: IEEE 802.3dj Receiver Scientific Visualizations + BER Bathtub -->
       <section class="lg:col-span-8 grid grid-cols-1 xl:grid-cols-2 gap-2.5 min-w-0 content-start">
+        <!-- Full-Width BER Estimation & Horizontal Bathtub Card (Broadcom Condor Sensitivity) -->
+        <div class="xl:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col">
+          <div class="px-3 py-1.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold">BER Estimation &amp; Horizontal Bathtub</span>
+              <span id="berProfileLabel" class="font-mono text-[11px] text-[var(--muted-foreground)]">Broadcom Condor (3nm 224G DSP Class)</span>
+            </div>
+            <span id="berVerdictBadge" class="font-mono text-[11px] font-semibold px-2 py-0.5 rounded border border-[var(--success)] text-[var(--success)]">--</span>
+          </div>
+          <div class="p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+            <!-- Left BER Metrics Grid -->
+            <div class="lg:col-span-5 grid grid-cols-2 gap-1.5 text-xs content-start">
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+                <div class="text-[11px] text-[var(--muted-foreground)]">Pre-FEC BER (Raw)</div>
+                <div id="berPreVal" class="font-mono font-bold text-sm tabular-nums">--</div>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+                <div class="text-[11px] text-[var(--muted-foreground)]">Post-FEC (KP4 RS-544)</div>
+                <div id="berPostKp4Val" class="font-mono font-bold text-sm tabular-nums text-[var(--success)]">--</div>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+                <div class="text-[11px] text-[var(--muted-foreground)]">Post-FEC (802.3dj Concat)</div>
+                <div id="berPostConcatVal" class="font-mono font-semibold text-sm tabular-nums text-[var(--success)]">--</div>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+                <div class="text-[11px] text-[var(--muted-foreground)]">Q-Factor / KP4 Margin</div>
+                <div class="font-mono font-semibold text-sm tabular-nums"><span id="berQVal">--</span>&sigma; <span class="text-[11px] font-normal text-[var(--muted-foreground)]">(<span id="berMarginVal">--</span> dB)</span></div>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+                <div class="text-[11px] text-[var(--muted-foreground)]">Condor Sens Margin</div>
+                <div class="font-mono font-semibold text-xs tabular-nums"><span id="berSensMargin">--</span> <span class="text-[var(--muted-foreground)]">mVppd over <span id="berSensFloor">4.5</span></span></div>
+              </div>
+              <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+                <div class="text-[11px] text-[var(--muted-foreground)]">Bathtub @ KP4 / 1e-12</div>
+                <div class="font-mono font-semibold text-xs tabular-nums"><span id="berWidthKp4">--</span> / <span id="berWidth12">--</span> <span class="text-[var(--muted-foreground)]">UI</span></div>
+              </div>
+            </div>
+            <!-- Right Horizontal BER Bathtub Canvas -->
+            <div class="lg:col-span-7" style="height: 195px;">
+              <canvas id="rxBathtubCanvas" class="w-full h-full rounded border border-[var(--border)]"></canvas>
+            </div>
+          </div>
+        </div>
+
         <!-- Chart 1: Frequency-Domain Equalization Transfer -->
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col">
           <div class="px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between text-xs">
@@ -2061,12 +2158,172 @@
       };
     }
 
+    // =========================================================================
+    // 1C. BROADCOM CONDOR SENSITIVITY & PRE/POST-FEC BER ESTIMATION ENGINE
+    // =========================================================================
+    const RX_SILICON_SENSITIVITY_PROFILES = {
+      broadcom_condor: {
+        key: 'broadcom_condor', badge: 'CONDOR 3nm',
+        name: 'Broadcom Condor (3nm 224G PAM4 DSP Class)',
+        slicerSensMvPpd: 4.5, rxNoiseRmsMv: 2.1, adcEnob: 6.8,
+        rxJitterFs: 115, mlsdEnabled: true, mlsdGainDb: 1.2, implPenaltyDb: 1.0,
+      },
+      broadcom_peregrine: {
+        key: 'broadcom_peregrine', badge: 'PEREGRINE 5nm',
+        name: 'Broadcom Peregrine (5nm 112G PAM4 DSP Class)',
+        slicerSensMvPpd: 6.0, rxNoiseRmsMv: 2.8, adcEnob: 6.3,
+        rxJitterFs: 155, mlsdEnabled: false, mlsdGainDb: 0.0, implPenaltyDb: 1.3,
+      },
+      ieee_8023dj_ref: {
+        key: 'ieee_8023dj_ref', badge: '802.3dj REF',
+        name: 'IEEE 802.3dj Reference RX (Conservative Spec)',
+        slicerSensMvPpd: 8.0, rxNoiseRmsMv: 3.2, adcEnob: 6.5,
+        rxJitterFs: 180, mlsdEnabled: false, mlsdGainDb: 0.0, implPenaltyDb: 1.5,
+      },
+    };
+
+    function log10Q(x) {
+      if (!Number.isFinite(x)) return -30;
+      if (x <= 0) return Math.log10(0.5 + 0.5 * Math.min(1, Math.abs(x) * 0.4));
+      if (x < 6.0) {
+        const z = x / Math.SQRT2;
+        const t = 1 / (1 + 0.3275911 * z);
+        const poly = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+        return Math.log10(Math.max(1e-300, 0.5 * poly * Math.exp(-z * z)));
+      }
+      const x2 = x * x;
+      const corr = Math.max(0.5, 1 - 1 / x2 + 3 / (x2 * x2));
+      return (-0.5 * x2 - Math.log(x * Math.sqrt(2 * Math.PI)) + Math.log(corr)) / Math.LN10;
+    }
+
+    function logGamma(z) {
+      const p = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+      if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
+      z -= 1;
+      let x = p[0];
+      for (let i = 1; i < 9; i++) x += p[i] / (z + i);
+      const t = z + 7.5;
+      return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+    }
+
+    function computePostFecKP4Log10Ber(preFecBer, burstFactor = 1.15) {
+      if (preFecBer <= 1e-12) return -30;
+      if (preFecBer >= 0.05) return Math.log10(preFecBer);
+      const pSym = Math.min(0.99, 1 - Math.pow(1 - Math.min(0.49, preFecBer), 10 / Math.max(1, Math.sqrt(burstFactor))));
+      const N = 544, t = 15, lnN = logGamma(N + 1);
+      const lnPs = Math.log(Math.max(1e-300, pSym)), ln1mPs = Math.log(Math.max(1e-300, 1 - pSym));
+      let maxLn = -Infinity;
+      const terms = [];
+      for (let k = t + 1; k <= Math.min(N, t + 45); k++) {
+        const lt = lnN - logGamma(k + 1) - logGamma(N - k + 1) + k * lnPs + (N - k) * ln1mPs;
+        terms.push(lt);
+        if (lt > maxLn) maxLn = lt;
+      }
+      let sumE = 0;
+      for (const lt of terms) sumE += Math.exp(Math.max(-700, lt - maxLn));
+      const lnFE = Math.min(0, maxLn + Math.log(Math.max(1e-300, sumE)));
+      return Math.max(-30, Math.min(0, (lnFE + Math.log(24 / 5440)) / Math.LN10));
+    }
+
+    function formatBerScientific(log10Val) {
+      if (!Number.isFinite(log10Val)) return '--';
+      if (log10Val <= -18) return '< 1.0e-18';
+      if (log10Val >= -0.3) return '> 5.0e-1';
+      const exp = Math.floor(log10Val);
+      const mant = Math.pow(10, log10Val - exp);
+      return `${mant.toFixed(1)}e${exp}`;
+    }
+
+    function computeBerEstimation(rxRes, tdTx, txCfg, rxCfg, sensCfg) {
+      const { modulation = 'PAM4', txSwingMv = 800 } = txCfg;
+      const { uiSec, uiPs, samplesPerUI } = tdTx;
+      const { slicerSensMvPpd = 4.5, rxJitterFs = 115, mlsdEnabled = true, mlsdGainDb = 1.2, implPenaltyDb = 1.0 } = sensCfg;
+      const halfSwing = txSwingMv * 0.5, levelDiv = modulation === 'PAM4' ? 3 : 1, sigmaX2 = modulation === 'PAM4' ? 5 / 9 : 1.0;
+      const pAfterFFE = rxRes.pAfterFFE, peakIdx = rxRes.peakFfeIdx;
+      const yMainPeak = Math.max(1e-6, pAfterFFE[peakIdx]);
+      const dfeTaps = rxCfg.dfeEnabled ? rxRes.dfeTaps : [];
+      const sampleLin = (arr, idxF) => { const i0 = Math.floor(idxF); if (i0 < 0 || i0 >= arr.length - 1) return 0; const f = idxF - i0; return arr[i0] * (1 - f) + arr[i0 + 1] * f; };
+      const dfeSum = dfeTaps.reduce((a, b) => a + Math.abs(b), 0);
+      const dfeBurstMult = mlsdEnabled ? (1 + 0.15 * dfeSum) : (1 + 0.55 * dfeSum);
+      const netPenaltyLin = Math.pow(10, (implPenaltyDb - (mlsdEnabled ? mlsdGainDb : 0)) / 20);
+      const sensHalfMv = slicerSensMvPpd * 0.5;
+      const rjUI = (rxJitterFs * 1e-15) / Math.max(1e-13, uiSec);
+
+      const evalAtPhase = (phaseUI) => {
+        const cIdx = peakIdx + phaseUI * samplesPerUI;
+        const mVal = sampleLin(pAfterFFE, cIdx);
+        const halfEyeMv = (mVal / levelDiv) * halfSwing;
+        const effHalfEyeMv = Math.max(0, halfEyeMv - sensHalfMv);
+        let isiVarNorm = 0;
+        for (let k = -12; k <= 36; k++) {
+          if (k === 0) continue;
+          let v = sampleLin(pAfterFFE, cIdx + k * samplesPerUI);
+          if (k >= 1 && k <= dfeTaps.length) v -= dfeTaps[k - 1] * yMainPeak;
+          isiVarNorm += sigmaX2 * v * v;
+        }
+        const isiRmsMv = Math.sqrt(isiVarNorm) * halfSwing;
+        const dv = (sampleLin(pAfterFFE, cIdx + 0.08 * samplesPerUI) - sampleLin(pAfterFFE, cIdx - 0.08 * samplesPerUI)) / 0.16;
+        const jitterRmsMv = Math.abs(dv) * Math.sqrt(sigmaX2) * rjUI * halfSwing;
+        const sigmaTotMv = Math.hypot(rxRes.postNoiseRmsMv, isiRmsMv, jitterRmsMv) * netPenaltyLin;
+        const qEff = effHalfEyeMv / Math.max(1e-5, sigmaTotMv);
+        const grayMult = (modulation === 'PAM4' ? 0.75 : 1.0) * dfeBurstMult;
+        const log10Ber = Math.min(-0.301, log10Q(qEff) + Math.log10(grayMult));
+        return { phaseUI, halfEyeMv, effHalfEyeMv, sigmaTotMv, qEff, log10Ber, ber: Math.pow(10, Math.max(-300, log10Ber)) };
+      };
+
+      const bathtub = [];
+      let best = null;
+      for (let i = 0; i < 41; i++) {
+        const pt = evalAtPhase(-0.5 + i / 40);
+        bathtub.push(pt);
+        if (!best || pt.log10Ber < best.log10Ber) best = pt;
+      }
+      const opt = best;
+      const log10PreBer = opt.log10Ber;
+      const log10PostKp4 = computePostFecKP4Log10Ber(opt.ber, dfeBurstMult);
+      const preConcatEquiv = Math.pow(10, Math.min(-0.3, log10Q(opt.qEff * 1.18) + Math.log10((modulation === 'PAM4' ? 0.75 : 1.0) * dfeBurstMult)));
+      const log10PostConcat = computePostFecKP4Log10Ber(preConcatEquiv, 1.05);
+
+      const widthAtLogBer = (targetLog) => {
+        let lo = null, hi = null;
+        for (let i = 0; i < bathtub.length; i++) {
+          if (bathtub[i].log10Ber <= targetLog) { if (lo === null) lo = i; hi = i; }
+        }
+        return lo === null ? 0 : (bathtub[hi].phaseUI - bathtub[lo].phaseUI);
+      };
+      const widthAt1e4UI = widthAtLogBer(-3.62), widthAt1e12UI = widthAtLogBer(-12.0);
+      const qReqKp4 = modulation === 'PAM4' ? 3.41 : 3.49;
+      const snrMarginKp4Db = 20 * Math.log10(Math.max(1e-4, opt.qEff) / qReqKp4);
+      let status = 'FAIL';
+      if (log10PreBer <= -12) status = 'ERROR-FREE RAW';
+      else if (log10PreBer <= Math.log10(2.4e-4)) status = 'KP4 FEC PASS';
+      else if (log10PreBer <= -3.0) status = '802.3dj CONCAT PASS';
+
+      return {
+        optPhaseUI: opt.phaseUI, halfEyeMv: opt.halfEyeMv, fullEyeMv: opt.halfEyeMv * 2,
+        slicerSensMvPpd, sensMarginMvPpd: Math.max(0, opt.halfEyeMv * 2 - slicerSensMvPpd),
+        sigmaTotMv: opt.sigmaTotMv, qEff: opt.qEff, qFactorDb: 20 * Math.log10(Math.max(1e-4, opt.qEff)),
+        log10PreBer, preFecBer: opt.ber, preFecStr: formatBerScientific(log10PreBer),
+        log10PostKp4, postKp4Str: formatBerScientific(log10PostKp4),
+        log10PostConcat, postConcatStr: formatBerScientific(log10PostConcat),
+        snrMarginKp4Db, widthAt1e4UI, widthAt1e4Ps: widthAt1e4UI * uiPs,
+        widthAt1e12UI, widthAt1e12Ps: widthAt1e12UI * uiPs, status, bathtub,
+      };
+    }
+
     const initPreset = makePreset('56g_pam4');
+    const initSens = RX_SILICON_SENSITIVITY_PROFILES.broadcom_condor;
     const state = {
       blocks: initPreset.blocks,
       selectedBlockId: 'tx_via',
       tx: initPreset.tx,
-      rx: { ...IEEE8023DJ_RX_PRESETS.kr_cr_200g, dfeManualB: [...IEEE8023DJ_RX_PRESETS.kr_cr_200g.dfeManualB] },
+      rx: {
+        ...IEEE8023DJ_RX_PRESETS.kr_cr_200g,
+        noisePsdMvRms: initSens.rxNoiseRmsMv,
+        adcEnob: initSens.adcEnob,
+        dfeManualB: [...IEEE8023DJ_RX_PRESETS.kr_cr_200g.dfeManualB],
+      },
+      sens: { ...initSens },
       solver: { fMaxGHz: 64, nFreq: 512, z0: 50, windowType: 'tukey' },
       view3d: {
         yaw: -0.62, pitch: 0.42, dist: 16.5, panX: 0, panY: 0,
@@ -2082,7 +2339,7 @@
         impulseZoom: true,
         showSelectedBlockS21: true,
       },
-      sim: { freq: null, td: null, eyeRaw: null, eyeEq: null, rxRes: null, rxEyePost: null },
+      sim: { freq: null, td: null, eyeRaw: null, eyeEq: null, rxRes: null, rxEyePost: null, berRes: null },
       pendingUploadBlockId: null,
     };
 
@@ -2144,6 +2401,13 @@
         state.sim.td,
         { ...state.tx, windowType: state.solver.windowType },
         state.rx
+      );
+      state.sim.berRes = computeBerEstimation(
+        state.sim.rxRes,
+        state.sim.td,
+        state.tx,
+        state.rx,
+        state.sens
       );
       state.sim.rxEyePost = generateRxDFEEyeTraces(
         state.sim.rxRes.pAfterFFE,
@@ -3716,6 +3980,7 @@
     // =========================================================================
     function syncRxInputsFromState() {
       const rx = state.rx;
+      const sn = state.sens;
       document.getElementById('rxCtleEnabled').checked = rx.ctleEnabled;
       document.getElementById('rxCtleMode').value = rx.ctleMode;
       document.getElementById('rxG1').value = rx.g1Db;
@@ -3741,6 +4006,18 @@
       document.getElementById('rxDfeBmax').value = rx.dfeBMax;
       document.getElementById('rxDfeBmaxOut').textContent = rx.dfeBMax.toFixed(2);
       document.getElementById('rxDfeAuto').checked = rx.dfeAuto;
+      // Silicon Sensitivity & BER controls
+      document.getElementById('rxSensProfile').value = sn.key || 'broadcom_condor';
+      document.getElementById('rxSensClassBadge').textContent = sn.badge || 'CONDOR 3nm';
+      document.getElementById('rxSensMv').value = sn.slicerSensMvPpd;
+      document.getElementById('rxSensMvOut').textContent = `${sn.slicerSensMvPpd.toFixed(1)} mV`;
+      document.getElementById('rxJitterFs').value = sn.rxJitterFs;
+      document.getElementById('rxJitterFsOut').textContent = `${sn.rxJitterFs} fs`;
+      document.getElementById('rxMlsdGain').value = sn.mlsdGainDb;
+      document.getElementById('rxMlsdOut').textContent = `+${sn.mlsdGainDb.toFixed(1)} dB`;
+      document.getElementById('rxImplPen').value = sn.implPenaltyDb;
+      document.getElementById('rxImplPenOut').textContent = `${sn.implPenaltyDb.toFixed(1)} dB`;
+      document.getElementById('rxMlsdEnabled').checked = sn.mlsdEnabled;
       renderRxDfeManualSliders();
     }
 
@@ -3776,6 +4053,7 @@
     function updateRxUI() {
       const rxRes = state.sim.rxRes;
       const td = state.sim.td;
+      const ber = state.sim.berRes;
       if (!rxRes || !td) return;
 
       const passCom = rxRes.comDb >= 3.0;
@@ -3786,7 +4064,7 @@
       document.getElementById('rxFlowDfe').textContent = state.rx.dfeEnabled && rxRes.dfeTaps.length > 0
         ? `b1=${rxRes.dfeTaps[0].toFixed(3)} (${rxRes.dfeTaps.length}T)`
         : 'Bypassed';
-      document.getElementById('rxFlowOut').textContent = `COM ${rxRes.comDb.toFixed(2)} dB (${passCom ? 'PASS' : 'MARGIN'})`;
+      document.getElementById('rxFlowOut').textContent = `COM ${rxRes.comDb.toFixed(2)} dB · BER ${ber ? ber.preFecStr : '--'}`;
       document.getElementById('rxFlowOut').className = `ml-1 ${passCom ? 'text-[var(--success)]' : 'text-[var(--warning)]'}`;
 
       document.getElementById('rxKpiCom').textContent = rxRes.comDb.toFixed(2);
@@ -3803,6 +4081,30 @@
       document.getElementById('rxKpiNef').textContent = rxRes.nefDb.toFixed(1);
       document.getElementById('rxKpiDfeB1').textContent = state.rx.dfeEnabled && rxRes.dfeTaps.length > 0 ? rxRes.dfeTaps[0].toFixed(3) : 'Off';
       document.getElementById('rxKpiEW').textContent = rxRes.eyeWidthUI.toFixed(2);
+
+      // Update Broadcom Condor BER Estimation Telemetry
+      if (ber) {
+        document.getElementById('berProfileLabel').textContent = `${state.sens.name}${state.sens.mlsdEnabled ? ' + MLSD' : ''}`;
+        const vBadge = document.getElementById('berVerdictBadge');
+        vBadge.textContent = ber.status;
+        const okBer = ber.status !== 'FAIL';
+        vBadge.className = `font-mono text-[11px] font-semibold px-2 py-0.5 rounded border ${
+          ber.status === 'ERROR-FREE RAW' || ber.status === 'KP4 FEC PASS'
+            ? 'border-[var(--success)] text-[var(--success)]'
+            : okBer ? 'border-[var(--warning)] text-[var(--warning)]' : 'border-[var(--error)] text-[var(--error)]'
+        }`;
+        document.getElementById('berPreVal').textContent = ber.preFecStr;
+        document.getElementById('berPostKp4Val').textContent = ber.postKp4Str;
+        document.getElementById('berPostKp4Val').className = `font-mono font-bold text-sm tabular-nums ${ber.log10PostKp4 <= -15 ? 'text-[var(--success)]' : 'text-[var(--warning)]'}`;
+        document.getElementById('berPostConcatVal').textContent = ber.postConcatStr;
+        document.getElementById('berPostConcatVal').className = `font-mono font-semibold text-sm tabular-nums ${ber.log10PostConcat <= -15 ? 'text-[var(--success)]' : 'text-[var(--warning)]'}`;
+        document.getElementById('berQVal').textContent = ber.qEff.toFixed(2);
+        document.getElementById('berMarginVal').textContent = `${ber.snrMarginKp4Db >= 0 ? '+' : ''}${ber.snrMarginKp4Db.toFixed(1)}`;
+        document.getElementById('berSensMargin').textContent = `${ber.sensMarginMvPpd.toFixed(1)}`;
+        document.getElementById('berSensFloor').textContent = state.sens.slicerSensMvPpd.toFixed(1);
+        document.getElementById('berWidthKp4').textContent = ber.widthAt1e4UI.toFixed(2);
+        document.getElementById('berWidth12').textContent = ber.widthAt1e12UI.toFixed(2);
+      }
 
       // Floating reflection bank discovery readout
       const flEl = document.getElementById('rxFloatInfo');
@@ -3856,13 +4158,58 @@
     }
 
     function renderRxCharts() {
-      const fSim = state.sim.freq, td = state.sim.td, rxRes = state.sim.rxRes;
+      const fSim = state.sim.freq, td = state.sim.td, rxRes = state.sim.rxRes, ber = state.sim.berRes;
       if (!fSim || !td || !rxRes) return;
       const th = getThemeColors();
+      if (ber) drawRxBathtubChart(th, ber, td);
       drawRxFreqChart(th, fSim, td, rxRes);
       drawRxPulseChart(th, td, rxRes);
       drawRxTapsChart(th, rxRes);
       drawRxEyeChart(th, td, rxRes);
+    }
+
+    function drawRxBathtubChart(th, ber, td) {
+      const p = prepCanvas('rxBathtubCanvas', 480, 195);
+      if (!p) return;
+      const { ctx, w, h } = p;
+      ctx.fillStyle = th.bg; ctx.fillRect(0, 0, w, h);
+      const pad = { l: 50, r: 16, t: 20, b: 28 };
+      const yMin = -16, yMax = 0;
+      const { toX, toY } = drawAxes(ctx, w, h, th, pad, -0.5, 0.5, yMin, yMax, 'Sampling Phase Offset (UI)', 'log10(Pre-FEC BER)', (v) => v.toFixed(2), (v) => `1e${Math.round(v)}`);
+
+      // Horizontal FEC threshold reference lines
+      const drawRefLine = (logVal, color, label) => {
+        const py = toY(logVal);
+        ctx.strokeStyle = color; ctx.lineWidth = 1.1; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(w - pad.r, py); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = color; ctx.font = '10px monospace'; ctx.textAlign = 'right';
+        ctx.fillText(label, w - pad.r - 4, py - 3);
+      };
+      drawRefLine(-3.0, th.chart3, '802.3dj Concat (1e-3)');
+      drawRefLine(-3.62, th.chart5, 'KP4 RS-544 (2.4e-4)');
+      drawRefLine(-12.0, th.chart2, 'Error-Free (1e-12)');
+
+      // Bathtub Curve
+      ctx.strokeStyle = th.primary; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ber.bathtub.forEach((pt, idx) => {
+        const px = toX(pt.phaseUI);
+        const py = toY(Math.max(yMin, Math.min(yMax, pt.log10Ber)));
+        if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      // Optimal CDR phase marker
+      const ox = toX(ber.optPhaseUI);
+      const oy = toY(Math.max(yMin, Math.min(yMax, ber.log10PreBer)));
+      ctx.fillStyle = th.chart2;
+      ctx.beginPath(); ctx.arc(ox, oy, 4.2, 0, Math.PI * 2); ctx.fill();
+
+      drawLegend(ctx, pad, [
+        { label: `Bathtub (${state.sens.badge || 'Condor'})`, color: th.primary },
+        { label: `Opt=${ber.preFecStr} @ ${ber.optPhaseUI >= 0 ? '+' : ''}${ber.optPhaseUI.toFixed(2)} UI`, color: th.chart2 },
+      ], th);
     }
 
     function drawRxFreqChart(th, fSim, td, rxRes) {
@@ -4106,6 +4453,22 @@
       bindRxChg('rxDfeTaps', (e) => { state.rx.dfeTaps = parseInt(e.target.value, 10); renderRxDfeManualSliders(); runRxEqualization(); });
       bindRx('rxDfeBmax', (e) => { state.rx.dfeBMax = parseFloat(e.target.value); document.getElementById('rxDfeBmaxOut').textContent = state.rx.dfeBMax.toFixed(2); renderRxDfeManualSliders(); runRxEqualization(); });
       bindRxChg('rxDfeAuto', (e) => { state.rx.dfeAuto = e.target.checked; renderRxDfeManualSliders(); runRxEqualization(); });
+
+      // Silicon Sensitivity & BER Model (Broadcom Condor / Peregrine / 802.3dj Ref)
+      bindRxChg('rxSensProfile', (e) => {
+        const sp = RX_SILICON_SENSITIVITY_PROFILES[e.target.value];
+        if (!sp) return;
+        state.sens = { ...sp };
+        state.rx.noisePsdMvRms = sp.rxNoiseRmsMv;
+        state.rx.adcEnob = sp.adcEnob;
+        syncRxInputsFromState();
+        runRxEqualization();
+      });
+      bindRx('rxSensMv', (e) => { state.sens.slicerSensMvPpd = parseFloat(e.target.value); document.getElementById('rxSensMvOut').textContent = `${state.sens.slicerSensMvPpd.toFixed(1)} mV`; runRxEqualization(); });
+      bindRx('rxJitterFs', (e) => { state.sens.rxJitterFs = parseInt(e.target.value, 10); document.getElementById('rxJitterFsOut').textContent = `${state.sens.rxJitterFs} fs`; runRxEqualization(); });
+      bindRx('rxMlsdGain', (e) => { state.sens.mlsdGainDb = parseFloat(e.target.value); document.getElementById('rxMlsdOut').textContent = `+${state.sens.mlsdGainDb.toFixed(1)} dB`; runRxEqualization(); });
+      bindRx('rxImplPen', (e) => { state.sens.implPenaltyDb = parseFloat(e.target.value); document.getElementById('rxImplPenOut').textContent = `${state.sens.implPenaltyDb.toFixed(1)} dB`; runRxEqualization(); });
+      bindRxChg('rxMlsdEnabled', (e) => { state.sens.mlsdEnabled = e.target.checked; runRxEqualization(); });
     }
 
     function syncTXInputsFromState() {

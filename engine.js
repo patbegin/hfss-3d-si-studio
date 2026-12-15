@@ -2006,3 +2006,266 @@ export function generateRxDFEEyeTraces(pAfterFFE, peakIdx, samplesPerUI, dfeTaps
   }
   return { traces, ptsPer2UI };
 }
+
+// =========================================================================
+// BROADCOM CONDOR SENSITIVITY & PRE/POST-FEC BER ESTIMATION ENGINE
+// =========================================================================
+
+export const RX_SILICON_SENSITIVITY_PROFILES = {
+  broadcom_condor: {
+    name: 'Broadcom Condor (3nm 224G PAM4 DSP Class)',
+    slicerSensMvPpd: 4.5,   // Modeled 3nm Condor differential slicer dead-zone / sensitivity floor (mVppd)
+    rxNoiseRmsMv: 2.1,      // Ultra-low-noise 3nm AFE input-referred RMS noise (mVrms)
+    adcEnob: 6.8,           // High-speed 3nm TI-SAR ADC ENOB
+    rxJitterFs: 115,        // Internal CDR/sampling RMS random jitter (fs)
+    mlsdEnabled: true,      // Condor DSP MLSD / Viterbi sequence detector enabled
+    mlsdGainDb: 1.2,        // Effective MLSD distance gain over hard 1-tap DFE (dB)
+    implPenaltyDb: 1.0,     // Silicon implementation penalty (dB)
+    notes: 'Modeled 3nm Broadcom Condor 212.5/226G PAM4 ADC+DSP+MLSD receiver sensitivity profile (editable for NDA datasheet values).',
+  },
+  broadcom_peregrine: {
+    name: 'Broadcom Peregrine (5nm 112G PAM4 DSP Class)',
+    slicerSensMvPpd: 6.0,
+    rxNoiseRmsMv: 2.8,
+    adcEnob: 6.3,
+    rxJitterFs: 155,
+    mlsdEnabled: false,
+    mlsdGainDb: 0.0,
+    implPenaltyDb: 1.3,
+    notes: 'Modeled 5nm Broadcom Peregrine 112G PAM4 ADC+DSP receiver sensitivity profile.',
+  },
+  ieee_8023dj_ref: {
+    name: 'IEEE 802.3dj Reference RX (Conservative Spec)',
+    slicerSensMvPpd: 8.0,
+    rxNoiseRmsMv: 3.2,
+    adcEnob: 6.5,
+    rxJitterFs: 180,
+    mlsdEnabled: false,
+    mlsdGainDb: 0.0,
+    implPenaltyDb: 1.5,
+    notes: 'Conservative IEEE 802.3dj specification compliance reference receiver.',
+  },
+};
+
+/**
+ * High-precision log10(Q(x)) where Q(x) = 0.5 * erfc(x / sqrt(2)) for x >= 0.
+ * Avoids floating-point underflow down to Q ~ 1e-300!
+ */
+export function log10Q(x) {
+  if (!Number.isFinite(x)) return -30;
+  if (x <= 0) return Math.log10(0.5 + 0.5 * Math.min(1, Math.abs(x) * 0.4));
+  if (x < 6.0) {
+    // Abramowitz & Stegun 7.1.26 erfc approximation (max error < 1.5e-7)
+    const z = x / Math.SQRT2;
+    const t = 1 / (1 + 0.3275911 * z);
+    const poly = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+    const erfcVal = poly * Math.exp(-z * z);
+    return Math.log10(Math.max(1e-300, 0.5 * erfcVal));
+  }
+  // Exact asymptotic expansion in log10 domain for x >= 6
+  const x2 = x * x;
+  const corr = Math.max(0.5, 1 - 1 / x2 + 3 / (x2 * x2));
+  const lnQ = -0.5 * x2 - Math.log(x * Math.sqrt(2 * Math.PI)) + Math.log(corr);
+  return lnQ / Math.LN10;
+}
+
+function logGamma(z) {
+  // Lanczos approximation for log(Gamma(z))
+  const g = 7;
+  const p = [
+    0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+    771.32342877765313, -176.61502916214059, 12.507343278686905,
+    -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+  ];
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
+  z -= 1;
+  let x = p[0];
+  for (let i = 1; i < g + 2; i++) x += p[i] / (z + i);
+  const t = z + g + 0.5;
+  return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x);
+}
+
+/**
+ * Compute Post-FEC BER for IEEE 802.3 KP4 RS(544, 514, t=15) 10-bit symbol Reed-Solomon FEC
+ */
+export function computePostFecKP4Log10Ber(preFecBer, burstFactor = 1.15) {
+  if (preFecBer <= 1e-12) return -30;
+  if (preFecBer >= 0.05) return Math.log10(preFecBer);
+  // 10-bit RS symbol error probability (accounting mildly for DFE error correlation)
+  const pSym = Math.min(0.99, 1 - Math.pow(1 - Math.min(0.49, preFecBer), 10 / Math.max(1, Math.sqrt(burstFactor))));
+  const N = 544, t = 15;
+  const lnN = logGamma(N + 1);
+  const lnPs = Math.log(Math.max(1e-300, pSym));
+  const ln1mPs = Math.log(Math.max(1e-300, 1 - pSym));
+
+  // Sum binomial tail P(K > t) in log space using log-sum-exp for k = 16..60
+  let maxLn = -Infinity;
+  const terms = [];
+  for (let k = t + 1; k <= Math.min(N, t + 45); k++) {
+    const lnTerm = lnN - logGamma(k + 1) - logGamma(N - k + 1) + k * lnPs + (N - k) * ln1mPs;
+    terms.push(lnTerm);
+    if (lnTerm > maxLn) maxLn = lnTerm;
+  }
+  let sumExp = 0;
+  for (const lt of terms) sumExp += Math.exp(Math.max(-700, lt - maxLn));
+  const lnFrameErr = Math.min(0, maxLn + Math.log(Math.max(1e-300, sumExp)));
+  // Approximate bit error rate given uncorrectable codeword (~16 symbol errors * ~1.5 bit/sym / 5440 bits)
+  const log10Ber = (lnFrameErr + Math.log(24 / 5440)) / Math.LN10;
+  return Math.max(-30, Math.min(0, log10Ber));
+}
+
+export function formatBerScientific(log10Val) {
+  if (!Number.isFinite(log10Val)) return '--';
+  if (log10Val <= -18) return '< 1.0e-18';
+  if (log10Val >= -0.3) return '> 5.0e-1';
+  const exp = Math.floor(log10Val);
+  const mant = Math.pow(10, log10Val - exp);
+  return `${mant.toFixed(1)}e${exp}`;
+}
+
+/**
+ * Full Pre-FEC & Post-FEC BER Estimation + Horizontal Bathtub Curve
+ * assuming Broadcom Condor (or selected silicon) Receiver Sensitivity.
+ */
+export function computeBerEstimation(rxRes, tdTx, txCfg, rxCfg, sensCfg) {
+  const { modulation = 'PAM4', txSwingMv = 800 } = txCfg;
+  const { uiSec, uiPs, samplesPerUI } = tdTx;
+  const {
+    slicerSensMvPpd = 4.5,
+    rxJitterFs = 115,
+    mlsdEnabled = true,
+    mlsdGainDb = 1.2,
+    implPenaltyDb = 1.0,
+  } = sensCfg;
+
+  const halfSwing = txSwingMv * 0.5;
+  const levelDiv = modulation === 'PAM4' ? 3 : 1;
+  const sigmaX2 = modulation === 'PAM4' ? 5 / 9 : 1.0;
+  const pAfterFFE = rxRes.pAfterFFE;
+  const peakIdx = rxRes.peakFfeIdx;
+  const yMainPeak = Math.max(1e-6, pAfterFFE[peakIdx]);
+  const dfeTaps = rxCfg.dfeEnabled ? rxRes.dfeTaps : [];
+
+  const sampleLin = (arr, idxF) => {
+    const i0 = Math.floor(idxF);
+    if (i0 < 0 || i0 >= arr.length - 1) return 0;
+    const f = idxF - i0;
+    return arr[i0] * (1 - f) + arr[i0 + 1] * f;
+  };
+
+  // DFE burst error propagation multiplier (reduced when Condor MLSD is active)
+  const dfeSum = dfeTaps.reduce((a, b) => a + Math.abs(b), 0);
+  const dfeBurstMult = mlsdEnabled ? (1 + 0.15 * dfeSum) : (1 + 0.55 * dfeSum);
+
+  // Combined implementation penalty & MLSD coding gain factor on effective noise RMS
+  const netPenaltyLin = Math.pow(10, (implPenaltyDb - (mlsdEnabled ? mlsdGainDb : 0)) / 20);
+  const sensHalfMv = slicerSensMvPpd * 0.5;
+  const rjUI = (rxJitterFs * 1e-15) / Math.max(1e-13, uiSec);
+
+  // Evaluate BER at any normalized phase offset in [-0.5 UI .. +0.5 UI]
+  const evalAtPhase = (phaseUI) => {
+    const cIdx = peakIdx + phaseUI * samplesPerUI;
+    const mVal = sampleLin(pAfterFFE, cIdx);
+    const halfEyeMv = (mVal / levelDiv) * halfSwing;
+    const effHalfEyeMv = Math.max(0, halfEyeMv - sensHalfMv);
+
+    // Residual ISI RMS at this sampling phase (after DFE cancellation)
+    let isiVarNorm = 0;
+    for (let k = -12; k <= 36; k++) {
+      if (k === 0) continue;
+      let v = sampleLin(pAfterFFE, cIdx + k * samplesPerUI);
+      if (k >= 1 && k <= dfeTaps.length) v -= dfeTaps[k - 1] * yMainPeak;
+      isiVarNorm += sigmaX2 * v * v;
+    }
+    const isiRmsMv = Math.sqrt(isiVarNorm) * halfSwing;
+
+    // Timing jitter to voltage noise conversion via local pulse slope dv/dUI
+    const dv = (sampleLin(pAfterFFE, cIdx + 0.08 * samplesPerUI) - sampleLin(pAfterFFE, cIdx - 0.08 * samplesPerUI)) / 0.16;
+    const jitterRmsMv = Math.abs(dv) * Math.sqrt(sigmaX2) * rjUI * halfSwing;
+
+    // Total effective slicer noise RMS (mV)
+    const sigmaTotMv = Math.hypot(rxRes.postNoiseRmsMv, isiRmsMv, jitterRmsMv) * netPenaltyLin;
+    const qEff = effHalfEyeMv / Math.max(1e-5, sigmaTotMv);
+
+    // Gray-coded PAM4 BER = (3/4) * Q(qEff) * dfeBurstMult; NRZ BER = Q(qEff) * dfeBurstMult
+    const grayMult = (modulation === 'PAM4' ? 0.75 : 1.0) * dfeBurstMult;
+    const log10Ber = Math.min(-0.301, log10Q(qEff) + Math.log10(grayMult));
+    const ber = Math.pow(10, Math.max(-300, log10Ber));
+
+    return { phaseUI, halfEyeMv, effHalfEyeMv, sigmaTotMv, qEff, log10Ber, ber };
+  };
+
+  // Sweep 41 phases across [-0.5 UI, +0.5 UI] for the Horizontal BER Bathtub Curve
+  const nPts = 41;
+  const bathtub = [];
+  let best = null;
+  for (let i = 0; i < nPts; i++) {
+    const phaseUI = -0.5 + i / (nPts - 1);
+    const pt = evalAtPhase(phaseUI);
+    bathtub.push(pt);
+    if (!best || pt.log10Ber < best.log10Ber) best = pt;
+  }
+
+  // Also check exact center (phase 0) and take best optimal CDR sampling phase
+  const opt = best;
+  const log10PreBer = opt.log10Ber;
+  const preFecBer = opt.ber;
+  const log10PostKp4 = computePostFecKP4Log10Ber(preFecBer, dfeBurstMult);
+  // IEEE 802.3dj Concatenated Inner+Outer FEC (Hamming/BCH + KP4) has ~1.5 dB extra coding gain (threshold ~1e-3)
+  const preBerConcatEquiv = Math.pow(10, Math.min(-0.3, log10Q(opt.qEff * 1.18) + Math.log10((modulation === 'PAM4' ? 0.75 : 1.0) * dfeBurstMult)));
+  const log10PostConcat = computePostFecKP4Log10Ber(preBerConcatEquiv, 1.05);
+
+  // Horizontal Bathtub Eye Opening width at target BER levels
+  const widthAtLogBer = (targetLog) => {
+    let left = null, right = null;
+    for (let i = 0; i < bathtub.length; i++) {
+      if (bathtub[i].log10Ber <= targetLog) {
+        if (left === null) left = i;
+        right = i;
+      }
+    }
+    if (left === null) return 0;
+    return (bathtub[right].phaseUI - bathtub[left].phaseUI);
+  };
+
+  const widthAt1e4UI = widthAtLogBer(-3.62);  // KP4 FEC limit 2.4e-4
+  const widthAt1e6UI = widthAtLogBer(-6.0);
+  const widthAt1e12UI = widthAtLogBer(-12.0);
+
+  // Required Q for KP4 FEC (BER = 2.4e-4 -> Q_req ~ 3.41 for PAM4 Gray, 3.49 for NRZ)
+  const qReqKp4 = modulation === 'PAM4' ? 3.41 : 3.49;
+  const snrMarginKp4Db = 20 * Math.log10(Math.max(1e-4, opt.qEff) / qReqKp4);
+  const qFactorDb = 20 * Math.log10(Math.max(1e-4, opt.qEff));
+
+  // FEC Compliance Verdict
+  let status = 'FAIL';
+  if (log10PreBer <= -12) status = 'ERROR-FREE RAW';
+  else if (log10PreBer <= Math.log10(2.4e-4)) status = 'KP4 FEC PASS';
+  else if (log10PreBer <= -3.0) status = '802.3dj CONCAT PASS';
+
+  return {
+    optPhaseUI: opt.phaseUI,
+    halfEyeMv: opt.halfEyeMv,
+    fullEyeMv: opt.halfEyeMv * 2,
+    slicerSensMvPpd,
+    sensMarginMvPpd: Math.max(0, opt.halfEyeMv * 2 - slicerSensMvPpd),
+    sigmaTotMv: opt.sigmaTotMv,
+    qEff: opt.qEff,
+    qFactorDb,
+    log10PreBer,
+    preFecBer,
+    preFecStr: formatBerScientific(log10PreBer),
+    log10PostKp4,
+    postKp4Str: formatBerScientific(log10PostKp4),
+    log10PostConcat,
+    postConcatStr: formatBerScientific(log10PostConcat),
+    snrMarginKp4Db,
+    widthAt1e4UI,
+    widthAt1e4Ps: widthAt1e4UI * uiPs,
+    widthAt1e6UI,
+    widthAt1e12UI,
+    widthAt1e12Ps: widthAt1e12UI * uiPs,
+    status,
+    bathtub,
+  };
+}

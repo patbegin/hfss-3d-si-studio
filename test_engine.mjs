@@ -183,3 +183,47 @@ import {
   console.log(`  [PASS] Stage SNR: Input ${rxRes.snrInputDb.toFixed(2)} dB -> CTLE ${rxRes.snrAfterCtleDb.toFixed(2)} dB -> Auto-FFE ${rxRes.snrPreDfeDb.toFixed(2)} dB -> DFE ${rxRes.snrPostDfeDb.toFixed(2)} dB`);
   console.log(`  [PASS] IEEE 802.3dj Metrics: COM = ${rxRes.comDb.toFixed(2)} dB | VEO = ${rxRes.veoMv.toFixed(1)} mV | VEC = ${rxRes.vecDb.toFixed(2)} dB | EW = ${rxRes.eyeWidthUI.toFixed(2)} UI`);
 }
+
+// 6. Test Broadcom Condor Sensitivity BER Estimation & Horizontal Bathtub Curve
+import {
+  RX_SILICON_SENSITIVITY_PROFILES,
+  computeBerEstimation,
+} from './engine.js';
+
+{
+  console.log('\nTesting Broadcom Condor 3nm Sensitivity BER Estimation & Bathtub...');
+  const blocks200g = [
+    { id: 'tx_pad', name: 'TX Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 10, padLengthMil: 22, dielectricHMil: 4, er: 3.02, tand: 0.0021, gndVoidPercent: 65 } },
+    { id: 'tx_via', name: 'TX Via', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 7, viaPadDiaMil: 14, antipadDiaMil: 40, signalDepthMil: 16, stubLengthMil: 4, er: 3.02, tand: 0.0021, gndViaPitchMil: 36 } },
+    { id: 'trace1', name: 'Main Trace', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 160, widthMil: 4.8, heightMil: 4.2, thicknessMil: 1.4, er: 3.02, tand: 0.0021, roughnessUm: 0.45, topology: 'stripline', targetZ0: 50 } },
+    { id: 'conn', name: 'Connector', type: 'connector', enabled: true, mode: 'parametric', params: { pinLengthMm: 7.0, matingImpedance: 51, housingEr: 3.0, housingTand: 0.005, launchCapFf: 85, matingIndNh: 0.32, resonanceGhz: 48, insertionLossAt10G: 0.48 } },
+    { id: 'trace2', name: 'RX Trace', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 80, widthMil: 4.8, heightMil: 4.2, thicknessMil: 1.4, er: 3.02, tand: 0.0021, roughnessUm: 0.45, topology: 'stripline', targetZ0: 50 } },
+    { id: 'rx_via', name: 'RX Via', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 7, viaPadDiaMil: 14, antipadDiaMil: 40, signalDepthMil: 16, stubLengthMil: 4, er: 3.02, tand: 0.0021, gndViaPitchMil: 36 } },
+    { id: 'rx_pad', name: 'RX Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 10, padLengthMil: 22, dielectricHMil: 4, er: 3.02, tand: 0.0021, gndVoidPercent: 65 } },
+  ];
+
+  const freqSim = simulateChannelFrequency(blocks200g, { nFreq: 512, fMaxGHz: 80, z0: 50 });
+  const txCfg = {
+    dataRateGbps: 212.5, modulation: 'PAM4', riseTimePs: 4.0, txSwingMv: 850, windowType: 'tukey',
+    preCursors: [0, 0, 0.02, -0.14], mainCursor: 0.72, postCursors: [-0.12, 0, 0, 0, 0, 0],
+    preCount: 4, postCount: 6, normalizeTaps: true,
+  };
+  const tdTx = computeTimeDomainAndFFE(freqSim, txCfg);
+
+  const condor = RX_SILICON_SENSITIVITY_PROFILES.broadcom_condor;
+  const refRx = RX_SILICON_SENSITIVITY_PROFILES.ieee_8023dj_ref;
+
+  const rxCondorCfg = { ...IEEE8023DJ_RX_PRESETS.kr_cr_200g, g1Db: -6, g2Db: -1, noisePsdMvRms: condor.rxNoiseRmsMv, adcEnob: condor.adcEnob };
+  const rxResCondor = computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxCondorCfg);
+  const berCondor = computeBerEstimation(rxResCondor, tdTx, txCfg, rxCondorCfg, condor);
+
+  const rxRefCfg = { ...IEEE8023DJ_RX_PRESETS.kr_cr_200g, g1Db: -6, g2Db: -1, noisePsdMvRms: refRx.rxNoiseRmsMv, adcEnob: refRx.adcEnob };
+  const rxResRef = computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxRefCfg);
+  const berRef = computeBerEstimation(rxResRef, tdTx, txCfg, rxRefCfg, refRx);
+
+  console.log(`  [PASS] Broadcom Condor (3nm): Pre-FEC BER = ${berCondor.preFecStr} | Post-KP4 = ${berCondor.postKp4Str} | Post-Concat = ${berCondor.postConcatStr} | Q = ${berCondor.qEff.toFixed(2)}σ (${berCondor.qFactorDb.toFixed(2)} dB) | Eye=${berCondor.fullEyeMv.toFixed(1)}mVppd vs Sens=${condor.slicerSensMvPpd}mVppd | KP4 Margin = ${berCondor.snrMarginKp4Db >= 0 ? '+' : ''}${berCondor.snrMarginKp4Db.toFixed(2)} dB | Bathtub@KP4 = ${berCondor.widthAt1e4UI.toFixed(2)} UI (${berCondor.status})`);
+  console.log(`  [PASS] IEEE 802.3dj Ref RX:   Pre-FEC BER = ${berRef.preFecStr} | Post-KP4 = ${berRef.postKp4Str} | Q = ${berRef.qEff.toFixed(2)}σ | Bathtub@KP4 = ${berRef.widthAt1e4UI.toFixed(2)} UI (${berRef.status})`);
+  assert.ok(berCondor.log10PreBer < berRef.log10PreBer, 'Expected Broadcom Condor 3nm sensitivity + MLSD to achieve lower BER than conservative reference RX');
+  assert.ok(berCondor.bathtub.length === 41, 'Expected 41-point horizontal BER bathtub');
+  assert.ok(berCondor.widthAt1e4UI >= 0.10, `Expected open KP4 FEC bathtub width >= 0.10 UI, got ${berCondor.widthAt1e4UI}`);
+}
