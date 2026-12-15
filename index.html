@@ -1,0 +1,2913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HFSS-3D SI Studio — 3D High-Speed EM & Channel Simulator</title>
+  <meta name="description" content="HFSS-3D SI Studio: 3D High-Speed Electromagnetic & Channel Simulator with Touchstone (.s1p/.s2p/.s4p) import, 11-tap TX FFE (4 pre + main + 6 post), Channel Impulse Response, S-Parameters, TDR, and PAM4/NRZ Eye Diagrams." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='14' fill='white'%3EEM%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --card-border: #1f2937;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --secondary: #1e293b;
+      --secondary-foreground: #e2e8f0;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #3b82f6;
+      --chart-2: #10b981;
+      --chart-3: #f59e0b;
+      --chart-4: #ef4444;
+      --chart-5: #06b6d4;
+      color-scheme: dark;
+    }
+    html.light {
+      --background: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --card-border: #cbd5e1;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-foreground: #0f172a;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --chart-1: #2563eb;
+      --chart-2: #059669;
+      --chart-3: #d97706;
+      --chart-4: #dc2626;
+      --chart-5: #0891b2;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    input[type="range"] {
+      height: 5px;
+      cursor: pointer;
+    }
+    .tab-btn {
+      transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+    .cascade-node {
+      transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
+    }
+    .cascade-node:hover {
+      transform: translateY(-1px);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 3px;
+    }
+    canvas {
+      display: block;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
+  <!-- Top Engineering Workstation Header -->
+  <header class="sticky top-0 z-20 bg-[var(--card)] border-b border-[var(--border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-7 h-7 rounded bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-mono font-bold text-xs shrink-0" aria-hidden="true">EM</div>
+      <div class="min-w-0">
+        <h1 class="text-sm font-semibold tracking-tight truncate leading-tight">HFSS-3D SI Studio</h1>
+        <p class="text-xs text-[var(--muted-foreground)] truncate leading-tight">3D High-Speed EM · Touchstone Cascade · 11-Tap TX FFE · Impulse Response</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+        <span class="hidden sm:inline">Preset:</span>
+        <select id="presetSelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none">
+          <option value="56g_pam4">56G PAM4 Backplane + Connector</option>
+          <option value="112g_pam4">112G PAM4 Ultra-Low-Loss (Megtron-6)</option>
+          <option value="pcie5_nrz">PCIe Gen5 32 GT/s NRZ (FR-4)</option>
+          <option value="via_stub">Via Stub Resonance (60 mil Unbackdrilled)</option>
+        </select>
+      </label>
+
+      <button id="btnThemeToggle" title="Toggle Light/Dark Theme" class="px-2 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
+        Light Mode
+      </button>
+      <button id="btnAutoFFE" class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+        Auto-Optimize FFE
+      </button>
+
+      <div class="relative">
+        <button id="btnSamplesToggle" class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
+          Samples / Export ▾
+        </button>
+        <div id="samplesMenu" class="hidden absolute right-0 mt-1 w-60 bg-[var(--card)] border border-[var(--border)] rounded-md shadow-lg p-1.5 z-30 space-y-1 text-xs">
+          <div class="px-2 py-1 text-[var(--muted-foreground)] font-medium border-b border-[var(--border)]">Export Composite Channel</div>
+          <button data-export="channel_s2p" class="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--secondary)] cursor-pointer">Download Cascaded Channel (.s2p)</button>
+          <button data-export="channel_s4p" class="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--secondary)] cursor-pointer">Download Diff Channel (.s4p)</button>
+          <div class="px-2 py-1 text-[var(--muted-foreground)] font-medium border-b border-[var(--border)] pt-1.5">Generate Test Touchstone Files</div>
+          <button data-export="sample_pad" class="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--secondary)] cursor-pointer">Sample PCB Pad (.s2p)</button>
+          <button data-export="sample_via" class="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--secondary)] cursor-pointer">Sample Via + Pad + Clearance (.s2p)</button>
+          <button data-export="sample_clearance" class="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--secondary)] cursor-pointer">Sample Antipad Clearance (.s2p)</button>
+          <button data-export="sample_connector" class="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--secondary)] cursor-pointer">Sample HS Connector (.s4p)</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Engineering KPI Telemetry Bar -->
+  <section class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-1.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+    <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+      <div class="text-[var(--muted-foreground)]">IL @ Nyquist <span id="kpiNyqFreq" class="font-mono"></span></div>
+      <div class="font-mono font-semibold tabular-nums text-sm"><span id="kpiIL">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">dB</span></div>
+    </div>
+    <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+      <div class="text-[var(--muted-foreground)]">RL @ Nyquist</div>
+      <div class="font-mono font-semibold tabular-nums text-sm"><span id="kpiRL">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">dB</span></div>
+    </div>
+    <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+      <div class="text-[var(--muted-foreground)]">Impulse Peak / Delay</div>
+      <div class="font-mono font-semibold tabular-nums text-sm"><span id="kpiImpPeak">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">@ <span id="kpiImpDelay">--</span></span></div>
+    </div>
+    <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+      <div class="text-[var(--muted-foreground)]">Pulse SNR (Raw → FFE)</div>
+      <div class="font-mono font-semibold tabular-nums text-sm"><span id="kpiSnrRaw">--</span> → <span id="kpiSnrEq" class="text-[var(--success)]">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">dB</span></div>
+    </div>
+    <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+      <div class="text-[var(--muted-foreground)]">Eye Height (FFE)</div>
+      <div class="font-mono font-semibold tabular-nums text-sm"><span id="kpiEyeH">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">mV (<span id="kpiMod">--</span>)</span></div>
+    </div>
+    <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
+      <div class="text-[var(--muted-foreground)]">Eye Width / UI</div>
+      <div class="font-mono font-semibold tabular-nums text-sm"><span id="kpiEyeW">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">UI (<span id="kpiUI">--</span> ps)</span></div>
+    </div>
+  </section>
+
+  <!-- Main Workbench Grid -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 p-2.5 min-w-0">
+    <!-- Left Control Inspector (4 cols on lg, 3 on xl) -->
+    <aside class="lg:col-span-4 xl:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-lg flex flex-col min-w-0 overflow-hidden">
+      <!-- Inspector Tabs -->
+      <div class="flex border-b border-[var(--border)] text-xs font-medium overflow-x-auto whitespace-nowrap">
+        <button data-left-tab="channel" class="left-tab-btn tab-btn flex-1 px-3 py-2 border-b-2 border-[var(--primary)] text-[var(--foreground)] cursor-pointer">
+          Channel & S-Params
+        </button>
+        <button data-left-tab="txffe" class="left-tab-btn tab-btn flex-1 px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">
+          TX FFE (4+1+6)
+        </button>
+        <button data-left-tab="solver" class="left-tab-btn tab-btn flex-1 px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">
+          3D EM & Mesh
+        </button>
+      </div>
+
+      <!-- TAB 1: Channel Cascade & S-Parameter Model Import -->
+      <div id="leftTab-channel" class="p-3 space-y-3 overflow-y-auto custom-scroll flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Channel Cascade Topology</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Select any feature to edit 3D geometry or import .s2p/.s4p</p>
+          </div>
+          <select id="addBlockSelect" class="bg-[var(--background)] border border-[var(--border)] rounded px-2 py-1 text-xs cursor-pointer">
+            <option value="">+ Add Feature</option>
+            <option value="pad">+ PCB Pad</option>
+            <option value="via">+ Via / Via Pad / Clearance</option>
+            <option value="clearance">+ Antipad / Plane Clearance</option>
+            <option value="trace">+ PCB Trace Segment</option>
+            <option value="connector">+ Connector Stage</option>
+          </select>
+        </div>
+
+        <!-- Cascade List -->
+        <div id="cascadeList" class="space-y-1.5"></div>
+
+        <!-- Hidden shared file inputs -->
+        <input type="file" id="touchstoneFileInput" accept=".s1p,.s2p,.s4p,.snp,.txt" class="hidden" />
+        <input type="file" id="objFileInput" accept=".obj,.txt" class="hidden" />
+
+        <!-- Selected Block Inspector -->
+        <div id="blockInspector" class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2.5"></div>
+      </div>
+
+      <!-- TAB 2: TX FFE Equalizer (4 Pre + Main + 6 Post) -->
+      <div id="leftTab-txffe" class="hidden p-3 space-y-3 overflow-y-auto custom-scroll flex-1">
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Transmitter Signaling</span>
+            <span id="txBaudInfo" class="text-xs font-mono text-[var(--muted-foreground)]">28 GBaud · 35.7 ps UI</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)]">Data Rate (Gbps)</span>
+              <input id="txDataRate" type="number" min="4" max="224" step="2" value="56" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 font-mono text-xs" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)]">Modulation</span>
+              <select id="txModulation" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs">
+                <option value="PAM4">PAM4 (4-Level)</option>
+                <option value="NRZ">NRZ (2-Level)</option>
+              </select>
+            </label>
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)]">TX Swing (mVpp)</span>
+              <input id="txSwing" type="number" min="200" max="1600" step="50" value="800" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 font-mono text-xs" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)]">Rise Time 20-80% (ps)</span>
+              <input id="txRiseTime" type="number" min="2" max="40" step="1" value="10" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 font-mono text-xs" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Tap Configuration Header -->
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">TX FFE FIR Taps</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btnFFEAutoInner" class="px-2 py-0.5 rounded text-xs bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">MMSE Auto</button>
+              <button id="btnFFEFlat" class="px-2 py-0.5 rounded text-xs bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">Bypass (0 dB)</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="flex items-center justify-between bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1">
+              <span class="text-[var(--muted-foreground)]">Pre-Cursors</span>
+              <select id="ffePreCount" class="bg-transparent font-mono font-semibold focus:outline-none cursor-pointer">
+                <option value="0">0</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4" selected>4 (Max)</option>
+              </select>
+            </label>
+            <label class="flex items-center justify-between bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1">
+              <span class="text-[var(--muted-foreground)]">Post-Cursors</span>
+              <select id="ffePostCount" class="bg-transparent font-mono font-semibold focus:outline-none cursor-pointer">
+                <option value="0">0</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6" selected>6 (Max)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="ffeNormalize" type="checkbox" checked class="accent-[var(--primary)]" />
+              <span>Enforce ∑|c<sub>k</sub>| = 1 (TX Swing Limit)</span>
+            </label>
+            <span id="ffeNormReadout" class="font-mono text-[var(--muted-foreground)]">∑|c|=1.000</span>
+          </div>
+
+          <!-- Mini Tap Weight Bar Chart -->
+          <div class="pt-1">
+            <canvas id="tapStemCanvas" class="w-full rounded border border-[var(--border)]" style="height: 86px;"></canvas>
+          </div>
+
+          <div class="flex justify-between text-xs font-mono text-[var(--muted-foreground)]">
+            <span>Pre-shoot: <strong id="ffePreshootDb" class="text-[var(--foreground)]">--</strong></span>
+            <span>De-emph: <strong id="ffeDeemphDb" class="text-[var(--foreground)]">--</strong></span>
+          </div>
+        </div>
+
+        <!-- 11 Tap Sliders Container -->
+        <div id="ffeSlidersContainer" class="space-y-1.5"></div>
+      </div>
+
+      <!-- TAB 3: 3D EM Visualization & Solver Setup -->
+      <div id="leftTab-solver" class="hidden p-3 space-y-3 overflow-y-auto custom-scroll flex-1">
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2.5 text-xs">
+          <div class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">3D HFSS Field & Mesh Controls</div>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span>3D |E|-Field Wave Propagation</span>
+            <input id="chkEField" type="checkbox" checked class="accent-[var(--primary)]" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span>FEM Tetrahedral Surface Mesh</span>
+            <input id="chkMesh" type="checkbox" class="accent-[var(--primary)]" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span>Show Ground Planes & Antipad Clearances</span>
+            <input id="chkPlanes" type="checkbox" checked class="accent-[var(--primary)]" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer">
+            <span>Show 3D Feature Callout Labels</span>
+            <input id="chkLabels" type="checkbox" checked class="accent-[var(--primary)]" />
+          </label>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">EM Excitation Frequency</span>
+              <span id="emFreqReadout" class="font-mono">14.0 GHz</span>
+            </div>
+            <input id="emFreqSlider" type="range" min="1" max="60" step="0.5" value="14" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Dielectric Substrate Opacity</span>
+              <span id="dielectricOpacityReadout" class="font-mono">32%</span>
+            </div>
+            <input id="dielectricOpacity" type="range" min="0" max="85" step="2" value="32" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Exploded Stackup Z-Scale</span>
+              <span id="zScaleReadout" class="font-mono">1.0x</span>
+            </div>
+            <input id="zScaleSlider" type="range" min="0.8" max="2.6" step="0.1" value="1.0" class="w-full accent-[var(--primary)]" />
+          </div>
+        </div>
+
+        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2.5 text-xs">
+          <div class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Frequency Sweep & IFFT Engine</div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)]">Max Sweep Freq</span>
+              <select id="solverFmax" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 font-mono text-xs">
+                <option value="40">40 GHz</option>
+                <option value="64" selected>64 GHz</option>
+                <option value="80">80 GHz</option>
+              </select>
+            </label>
+            <label class="space-y-1">
+              <span class="text-[var(--muted-foreground)]">IFFT Window</span>
+              <select id="solverWindow" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs">
+                <option value="tukey" selected>Tukey Taper (25%)</option>
+                <option value="raised_cosine">Raised Cosine</option>
+                <option value="none">Rectangular (None)</option>
+              </select>
+            </label>
+          </div>
+          <div class="text-[var(--muted-foreground)] leading-relaxed pt-1">
+            Uses Djordjevic-Sarkar causal dispersion, Hammerstad-Jensen copper roughness, exact ABCD/T-matrix block cascading, and 4x oversampled Radix-2 Hermitian IFFT for causal impulse & pulse responses.
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Visualization Workspace (8 cols on lg) -->
+    <section class="lg:col-span-8 xl:col-span-8 flex flex-col gap-2.5 min-w-0">
+      <!-- TOP: 3D HFSS Interactive CAD & EM Field Viewport -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col">
+        <div class="px-3 py-1.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="font-semibold">3D Electromagnetic Modeler</span>
+            <span id="viewportStatus" class="font-mono text-[var(--muted-foreground)]">Orbit: Drag · Pan: Shift+Drag · Zoom: Wheel</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1">
+            <button data-cam="iso" class="cam-btn px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">ISO</button>
+            <button data-cam="top" class="cam-btn px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">TOP</button>
+            <button data-cam="front" class="cam-btn px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">SECTION</button>
+            <button data-cam="via" class="cam-btn px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">Via/Clearance</button>
+            <button data-cam="conn" class="cam-btn px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer">Connector</button>
+            <button id="btnPlayEM" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer ml-1">Pause Wave</button>
+          </div>
+        </div>
+        <div class="relative w-full" style="height: 330px;">
+          <canvas id="canvas3D" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+          <!-- E-field color bar HUD -->
+          <div id="efieldLegend" class="pointer-events-none absolute top-2.5 right-2.5 bg-[var(--card)] opacity-95 border border-[var(--border)] rounded px-2 py-1.5 text-xs font-mono text-[var(--foreground)] shadow-sm">
+            <div class="text-[var(--muted-foreground)] mb-1">|E| Field (V/m)</div>
+            <div class="flex items-center gap-1.5">
+              <div class="w-2.5 h-20 rounded-sm" style="background: linear-gradient(to top, #1d4ed8, #06b6d4, #22c55e, #eab308, #ef4444);"></div>
+              <div class="flex flex-col justify-between h-20 text-[var(--foreground)]">
+                <span>1.0e4</span>
+                <span>5.0e3</span>
+                <span>0.0</span>
+              </div>
+            </div>
+          </div>
+          <!-- Active Selection HUD -->
+          <div id="hud3DInfo" class="pointer-events-none absolute bottom-2 left-2.5 bg-[var(--card)] opacity-95 border border-[var(--border)] rounded px-2 py-1 text-xs font-mono text-[var(--foreground)] shadow-sm">
+            f_EM = 14.0 GHz · |S21| = -- dB · |S11| = -- dB
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTTOM: Multi-Tab Scientific Analysis Plotter -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col flex-1 min-w-0">
+        <div class="px-2 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+          <div class="flex text-xs font-medium overflow-x-auto whitespace-nowrap">
+            <button data-plot-tab="impulse" class="plot-tab-btn tab-btn px-3 py-2 border-b-2 border-[var(--primary)] text-[var(--foreground)] cursor-pointer">
+              Channel Impulse & Pulse Response
+            </button>
+            <button data-plot-tab="sparams" class="plot-tab-btn tab-btn px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">
+              S-Parameters (dB)
+            </button>
+            <button data-plot-tab="tdr" class="plot-tab-btn tab-btn px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">
+              TDR Impedance Z(t)
+            </button>
+            <button data-plot-tab="eye" class="plot-tab-btn tab-btn px-3 py-2 border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer">
+              Eye Diagram (Raw vs FFE)
+            </button>
+          </div>
+          <div id="plotControls" class="flex items-center gap-2 py-1 text-xs"></div>
+        </div>
+
+        <!-- Plot Canvas Area -->
+        <div class="p-2.5 flex flex-col gap-2 min-w-0">
+          <div class="relative w-full" style="height: 290px;">
+            <canvas id="plotCanvas" class="w-full h-full rounded border border-[var(--border)]"></canvas>
+            <div id="plotTooltip" class="hidden pointer-events-none absolute bg-[var(--card)] opacity-95 border border-[var(--border)] rounded px-2 py-1 text-xs font-mono text-[var(--foreground)] shadow-md z-10"></div>
+          </div>
+
+          <!-- Dynamic Below-Plot Table (Cursor ISI Table for Impulse/Pulse, or Block Summary for S-Params) -->
+          <div id="plotFooter" class="overflow-x-auto"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // =========================================================================
+    // 1. VERIFIED ELECTROMAGNETIC, TOUCHSTONE, IFFT & 11-TAP TX FFE ENGINE
+    // =========================================================================
+    const C0 = 2.99792458e8;
+    const MU0 = 4 * Math.PI * 1e-7;
+    const EPS0 = 8.854187817e-12;
+
+    const C = (re, im = 0) => ({ re, im });
+    const cAdd = (a, b) => ({ re: a.re + b.re, im: a.im + b.im });
+    const cSub = (a, b) => ({ re: a.re - b.re, im: a.im - b.im });
+    const cMul = (a, b) => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re });
+    const cDiv = (a, b) => {
+      const d = b.re * b.re + b.im * b.im;
+      if (d < 1e-30) return { re: 0, im: 0 };
+      return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d };
+    };
+    const cScale = (a, s) => ({ re: a.re * s, im: a.im * s });
+    const cAbs = (a) => Math.hypot(a.re, a.im);
+    const cArg = (a) => Math.atan2(a.im, a.re);
+    const cExp = (a) => {
+      const e = Math.exp(Math.max(-60, Math.min(60, a.re)));
+      return { re: e * Math.cos(a.im), im: e * Math.sin(a.im) };
+    };
+    const cSqrt = (a) => {
+      const r = Math.hypot(a.re, a.im);
+      const t = Math.atan2(a.im, a.re) * 0.5;
+      const sr = Math.sqrt(r);
+      return { re: sr * Math.cos(t), im: sr * Math.sin(t) };
+    };
+    const cCosh = (a) => cScale(cAdd(cExp(a), cExp(C(-a.re, -a.im))), 0.5);
+    const cSinh = (a) => cScale(cSub(cExp(a), cExp(C(-a.re, -a.im))), 0.5);
+    const cTanh = (a) => cDiv(cSinh(a), cCosh(a));
+    const cLn = (a) => ({ re: Math.log(Math.max(1e-30, Math.hypot(a.re, a.im))), im: Math.atan2(a.im, a.re) });
+    const toDB = (mag) => 20 * Math.log10(Math.max(1e-9, mag));
+
+    function mat2Mul(M1, M2) {
+      return [
+        [cAdd(cMul(M1[0][0], M2[0][0]), cMul(M1[0][1], M2[1][0])), cAdd(cMul(M1[0][0], M2[0][1]), cMul(M1[0][1], M2[1][1]))],
+        [cAdd(cMul(M1[1][0], M2[0][0]), cMul(M1[1][1], M2[1][0])), cAdd(cMul(M1[1][0], M2[0][1]), cMul(M1[1][1], M2[1][1]))],
+      ];
+    }
+    const abcdIdentity = () => [[C(1, 0), C(0, 0)], [C(0, 0), C(1, 0)]];
+    const abcdSeriesZ = (Z) => [[C(1, 0), Z], [C(0, 0), C(1, 0)]];
+    const abcdShuntY = (Y) => [[C(1, 0), C(0, 0)], [Y, C(1, 0)]];
+
+    function abcdToS(M, Z0 = 50) {
+      const A = M[0][0], B = M[0][1], Cm = M[1][0], D = M[1][1];
+      const B_Z0 = cScale(B, 1 / Z0);
+      const C_Z0 = cScale(Cm, Z0);
+      const denom = cAdd(cAdd(A, B_Z0), cAdd(C_Z0, D));
+      const det = cSub(cMul(A, D), cMul(B, Cm));
+      return {
+        s11: cDiv(cSub(cAdd(A, B_Z0), cAdd(C_Z0, D)), denom),
+        s12: cDiv(cScale(det, 2), denom),
+        s21: cDiv(C(2, 0), denom),
+        s22: cDiv(cSub(cAdd(cScale(A, -1), B_Z0), cSub(C_Z0, D)), denom),
+      };
+    }
+
+    function sToAbcd(S, Z0 = 50) {
+      const { s11, s12, s21, s22 } = S;
+      const one = C(1, 0);
+      const twoS21 = cScale(s21, 2);
+      const safeDen = cAbs(twoS21) < 1e-12 ? C(1e-12, 0) : twoS21;
+      const s12s21 = cMul(s12, s21);
+      return [
+        [
+          cDiv(cAdd(cMul(cAdd(one, s11), cSub(one, s22)), s12s21), safeDen),
+          cScale(cDiv(cSub(cMul(cAdd(one, s11), cAdd(one, s22)), s12s21), safeDen), Z0),
+        ],
+        [
+          cScale(cDiv(cSub(cMul(cSub(one, s11), cSub(one, s22)), s12s21), safeDen), 1 / Z0),
+          cDiv(cAdd(cMul(cSub(one, s11), cAdd(one, s22)), s12s21), safeDen),
+        ],
+      ];
+    }
+
+    function djordjevicSarkarEps(f, er10G, tand10G) {
+      const f0 = 10e9, f1 = 1e4, f2 = 1e12;
+      const denomLog = Math.log(f2 / f1);
+      const deltaEps = (er10G * tand10G * denomLog) / (Math.PI * 0.5);
+      const epsInf = er10G - (deltaEps / denomLog) * Math.log(f2 / f0);
+      const lnRatio = cLn(cDiv(C(f2, f), C(f1, f)));
+      const epsC = cAdd(C(epsInf, 0), cScale(lnRatio, deltaEps / denomLog));
+      return { er: Math.max(1.0, epsC.re), ei: Math.max(0, -epsC.im) };
+    }
+
+    const SUBSTRATE_MATERIALS = {
+      megtron6: { name: 'Megtron-6 (Low Loss)', er: 3.4, tand: 0.004, roughnessUm: 0.8 },
+      fr4: { name: 'FR-4 Standard', er: 4.2, tand: 0.018, roughnessUm: 1.8 },
+      rogers4350b: { name: 'Rogers RO4350B', er: 3.48, tand: 0.0037, roughnessUm: 0.6 },
+      tachyon100g: { name: 'Isola Tachyon 100G', er: 3.02, tand: 0.0021, roughnessUm: 0.45 },
+    };
+
+    const CONNECTOR_PRESETS = {
+      examax: { name: 'Backplane High-Speed (112G)', pinLengthMm: 8.5, matingImpedance: 52, housingEr: 3.1, housingTand: 0.006, launchCapFf: 105, matingIndNh: 0.40, resonanceGhz: 38, insertionLossAt10G: 0.65 },
+      pcie_cem: { name: 'PCIe Gen5/6 CEM Edge', pinLengthMm: 10.2, matingImpedance: 47, housingEr: 3.3, housingTand: 0.009, launchCapFf: 145, matingIndNh: 0.55, resonanceGhz: 28, insertionLossAt10G: 0.95 },
+      qsfp_dd: { name: 'QSFP-DD / OSFP Cage', pinLengthMm: 7.2, matingImpedance: 51, housingEr: 3.0, housingTand: 0.005, launchCapFf: 90, matingIndNh: 0.34, resonanceGhz: 44, insertionLossAt10G: 0.50 },
+      mezzanine: { name: 'High-Density Mezzanine', pinLengthMm: 6.0, matingImpedance: 49, housingEr: 3.2, housingTand: 0.007, launchCapFf: 115, matingIndNh: 0.36, resonanceGhz: 40, insertionLossAt10G: 0.58 },
+    };
+
+    function computeTraceABCD(f, params, Z0Ref = 50) {
+      const {
+        lengthMm = 120, widthMil = 5.0, heightMil = 4.5, thicknessMil = 1.4,
+        er = 3.4, tand = 0.004, roughnessUm = 0.8, topology = 'stripline', targetZ0 = 50,
+      } = params;
+      const L = Math.max(0.001, lengthMm) * 1e-3;
+      const w = Math.max(1, widthMil) * 25.4e-6;
+      const h = Math.max(1, heightMil) * 25.4e-6;
+      const t = Math.max(0.3, thicknessMil) * 25.4e-6;
+      const sigma = 5.8e7;
+      const { er: erF, ei: eiF } = djordjevicSarkarEps(f, er, tand);
+      const tandF = eiF / Math.max(1, erF);
+
+      let epsEff = erF;
+      let zGeom = targetZ0;
+      if (topology === 'microstrip') {
+        const u = w / h;
+        epsEff = (erF + 1) / 2 + ((erF - 1) / 2) * Math.pow(1 + 12 / Math.max(0.1, u), -0.5);
+        zGeom = u <= 1
+          ? (60 / Math.sqrt(epsEff)) * Math.log(8 / u + 0.25 * u)
+          : (120 * Math.PI) / (Math.sqrt(epsEff) * (u + 1.393 + 0.667 * Math.log(u + 1.444)));
+      } else {
+        const b = 2 * h + t;
+        const wEff = w + (t / Math.PI) * (1 + Math.log((2 * b) / t));
+        zGeom = (60 / Math.sqrt(epsEff)) * Math.log((4 * b) / (Math.PI * Math.max(1e-6, 0.67 * Math.PI * (0.8 * wEff + t))));
+      }
+      const ZcReal = targetZ0 > 0 ? targetZ0 : Math.max(15, Math.min(140, zGeom));
+
+      if (f < 1) return abcdSeriesZ(C(L / (sigma * w * t), 0));
+      const omega = 2 * Math.PI * f;
+      const deltaS = Math.sqrt(2 / (omega * MU0 * sigma));
+      const rq = roughnessUm * 1e-6;
+      const kSR = 1 + (2 / Math.PI) * Math.atan(1.4 * Math.pow(rq / Math.max(1e-12, deltaS), 2));
+      const rDC = 1 / (sigma * w * t);
+      const rAC = kSR / (sigma * deltaS * (2 * (w + t)));
+      const R = Math.sqrt(rDC * rDC + rAC * rAC);
+      const vPhase = C0 / Math.sqrt(epsEff);
+      const Lpul = ZcReal / vPhase;
+      const Cpul = 1 / (ZcReal * vPhase);
+      const Gpul = omega * Cpul * tandF;
+      const Zs = C(R, omega * (Lpul + rAC / omega));
+      const Yp = C(Gpul, omega * Cpul);
+      const gamma = cSqrt(cMul(Zs, Yp));
+      const Zc = cSqrt(cDiv(Zs, Yp));
+      const gL = cScale(gamma, L);
+      const A = cCosh(gL), sh = cSinh(gL);
+      return [[A, cMul(Zc, sh)], [cDiv(sh, Zc), A]];
+    }
+
+    function computePadABCD(f, params) {
+      const { padWidthMil = 14, padLengthMil = 32, dielectricHMil = 4.5, er = 3.4, tand = 0.004, gndVoidPercent = 40 } = params;
+      const w = padWidthMil * 25.4e-6, l = padLengthMil * 25.4e-6, h = dielectricHMil * 25.4e-6;
+      const { er: erF, ei: eiF } = djordjevicSarkarEps(f, er, tand);
+      const tandF = eiF / Math.max(1, erF);
+      const voidFactor = 1 - 0.72 * (Math.max(0, Math.min(100, gndVoidPercent)) / 100);
+      const Cpad = Math.max(0.01e-12, EPS0 * erF * ((w * l) / h + 0.35 * 2 * (w + l)) * voidFactor);
+      const Lpad = Math.max(0.02e-9, (MU0 * h * l) / Math.max(1e-6, w + 2 * h));
+      const omega = 2 * Math.PI * f;
+      const Yhalf = C(omega * Cpad * 0.5 * tandF, omega * Cpad * 0.5);
+      const Zser = C(0.02 + 1e-6 * Math.sqrt(f), omega * Lpad);
+      return mat2Mul(mat2Mul(abcdShuntY(Yhalf), abcdSeriesZ(Zser)), abcdShuntY(Yhalf));
+    }
+
+    function computeViaABCD(f, params) {
+      const {
+        drillDiaMil = 8, viaPadDiaMil = 18, antipadDiaMil = 38,
+        signalDepthMil = 22, stubLengthMil = 12, er = 3.4, tand = 0.004,
+        gndViaPitchMil = 40, numPlaneCrossings = 4,
+      } = params;
+      const rDrill = Math.max(2, drillDiaMil) * 0.5 * 25.4e-6;
+      const rPad = Math.max(drillDiaMil + 2, viaPadDiaMil) * 0.5 * 25.4e-6;
+      const rAnti = Math.max(viaPadDiaMil + 4, antipadDiaMil) * 0.5 * 25.4e-6;
+      const hSig = Math.max(4, signalDepthMil) * 25.4e-6;
+      const lStub = Math.max(0, stubLengthMil) * 25.4e-6;
+      const pitch = Math.max(antipadDiaMil, gndViaPitchMil) * 25.4e-6;
+      const { er: erF, ei: eiF } = djordjevicSarkarEps(f, er, tand);
+      const tandF = eiF / Math.max(1, erF);
+      const omega = 2 * Math.PI * f;
+
+      const Lvia = (MU0 * hSig / (2 * Math.PI)) * Math.log(Math.max(1.5, pitch / rDrill));
+      const clearanceRatio = Math.max(1.08, rAnti / rPad);
+      const Cplane = (2 * Math.PI * EPS0 * erF * (4 * 25.4e-6) / Math.log(clearanceRatio)) * Math.max(1, numPlaneCrossings * 0.35);
+      const Cpad = 1.41 * EPS0 * erF * (2 * rPad) * (1 / Math.max(0.25, (rAnti - rPad) / rPad));
+      const Ctotal = Math.min(1.8e-12, Math.max(0.03e-12, (Cplane + Cpad) * 0.45));
+
+      const sigma = 5.8e7;
+      const deltaS = f > 1 ? Math.sqrt(2 / (omega * MU0 * sigma)) : 1e-3;
+      const effThick = Math.min(25e-6, deltaS);
+      const Rbarrel = Math.min(2.0, hSig / (sigma * 2 * Math.PI * rDrill * effThick));
+
+      const Yhalf = C(omega * Ctotal * 0.5 * tandF, omega * Ctotal * 0.5);
+      const Zbarrel = C(Rbarrel, omega * Lvia);
+      let M = mat2Mul(mat2Mul(abcdShuntY(Yhalf), abcdSeriesZ(Zbarrel)), abcdShuntY(Yhalf));
+
+      if (lStub > 1e-6 && f > 0) {
+        const Zstub = (60 / Math.sqrt(erF)) * Math.log(Math.max(1.3, rAnti / rDrill));
+        const beta = (omega * Math.sqrt(erF)) / C0;
+        const alpha = 0.5 * beta * tandF + (2e-5 * Math.sqrt(f)) / Math.max(10, Zstub);
+        const Ystub = cScale(cTanh(C(alpha * lStub, beta * lStub)), 1 / Math.max(12, Zstub));
+        M = mat2Mul(M, abcdShuntY(Ystub));
+      }
+      return M;
+    }
+
+    function computeClearanceABCD(f, params) {
+      const { clearanceDiaMil = 38, planeGapMil = 12, er = 3.4, tand = 0.004 } = params;
+      const omega = 2 * Math.PI * f;
+      const { er: erF, ei: eiF } = djordjevicSarkarEps(f, er, tand);
+      const tandF = eiF / Math.max(1, erF);
+      const Lloop = (0.04 + 0.0045 * clearanceDiaMil + 0.008 * planeGapMil) * 1e-9;
+      const Cfringe = Math.max(0.015, 0.22 - 0.0025 * clearanceDiaMil) * 1e-12 * (erF / 3.4);
+      const Zs = C(0.015 + 0.8e-6 * Math.sqrt(f), omega * Lloop);
+      const Yp = C(omega * Cfringe * 0.5 * tandF, omega * Cfringe * 0.5);
+      return mat2Mul(mat2Mul(abcdShuntY(Yp), abcdSeriesZ(Zs)), abcdShuntY(Yp));
+    }
+
+    function computeConnectorABCD(f, params) {
+      const {
+        pinLengthMm = 8.5, matingImpedance = 52, housingEr = 3.1, housingTand = 0.006,
+        launchCapFf = 105, matingIndNh = 0.40, resonanceGhz = 38, insertionLossAt10G = 0.65,
+      } = params;
+      const omega = 2 * Math.PI * f;
+      const { er: erF, ei: eiF } = djordjevicSarkarEps(f, housingEr, housingTand);
+      const tandF = eiF / Math.max(1, erF);
+      const Cl = launchCapFf * 1e-15;
+      const Ylaunch = C(omega * Cl * tandF, omega * Cl);
+      const L = pinLengthMm * 1e-3;
+      const beta = (omega * Math.sqrt(erF)) / C0;
+      const alpha10G = (insertionLossAt10G / 8.686) / Math.max(1e-4, L);
+      const alpha = f > 0 ? alpha10G * Math.sqrt(f / 10e9) * 0.7 + 0.5 * beta * tandF : 0;
+      const gL = C(alpha * L, beta * L);
+      const Zc = C(matingImpedance, 0);
+      const Mline = [[cCosh(gL), cMul(Zc, cSinh(gL))], [cDiv(cSinh(gL), Zc), cCosh(gL)]];
+      const Zind = C(0.05 + 2.5e-6 * Math.sqrt(f), omega * matingIndNh * 1e-9);
+      let M = mat2Mul(mat2Mul(abcdShuntY(Ylaunch), Mline), abcdSeriesZ(Zind));
+      M = mat2Mul(M, abcdShuntY(Ylaunch));
+      if (resonanceGhz > 2 && f > 0) {
+        const fRes = resonanceGhz * 1e9;
+        const Zres = C(140, 140 * 18 * (f / fRes - fRes / f));
+        M = mat2Mul(M, abcdShuntY(cDiv(C(1, 0), Zres)));
+      }
+      return M;
+    }
+
+    // ---------------- Touchstone Parser & Exporter ----------------
+    function parseTouchstone(text, filename = 'model.s2p', diffPortOrder = '13_24') {
+      const lines = text.split(/\r?\n/);
+      let freqUnit = 1e9, format = 'MA', z0 = 50, numPorts = 2;
+      const extMatch = filename.toLowerCase().match(/\.s(\d+)p$/);
+      if (extMatch) numPorts = parseInt(extMatch[1], 10);
+
+      const tokens = [];
+      for (const rawLine of lines) {
+        const idx = rawLine.indexOf('!');
+        const line = (idx >= 0 ? rawLine.slice(0, idx) : rawLine).trim();
+        if (!line) continue;
+        if (line.startsWith('#')) {
+          const parts = line.slice(1).trim().toUpperCase().split(/\s+/);
+          for (let i = 0; i < parts.length; i++) {
+            const p = parts[i];
+            if (p === 'HZ') freqUnit = 1;
+            else if (p === 'KHZ') freqUnit = 1e3;
+            else if (p === 'MHZ') freqUnit = 1e6;
+            else if (p === 'GHZ') freqUnit = 1e9;
+            else if (p === 'RI' || p === 'MA' || p === 'DB') format = p;
+            else if (p === 'R' && i + 1 < parts.length) {
+              const v = parseFloat(parts[i + 1]);
+              if (Number.isFinite(v) && v > 0) z0 = v;
+              i++;
+            }
+          }
+          continue;
+        }
+        if (line.startsWith('[')) {
+          const m = line.match(/\[Number of Ports\]\s+(\d+)/i);
+          if (m) numPorts = parseInt(m[1], 10);
+          continue;
+        }
+        for (const n of line.split(/\s+/)) {
+          const v = parseFloat(n);
+          if (Number.isFinite(v)) tokens.push(v);
+        }
+      }
+
+      const toC = (v1, v2) => {
+        if (format === 'RI') return C(v1, v2);
+        const rad = (v2 * Math.PI) / 180;
+        const mag = format === 'DB' ? Math.pow(10, v1 / 20) : v1;
+        return C(mag * Math.cos(rad), mag * Math.sin(rad));
+      };
+
+      if (!extMatch && tokens.length > 0) {
+        if (tokens.length % 33 === 0) numPorts = 4;
+        else if (tokens.length % 9 === 0) numPorts = 2;
+        else if (tokens.length % 3 === 0) numPorts = 1;
+      }
+
+      const perFreq = 1 + 2 * numPorts * numPorts;
+      const nPts = Math.floor(tokens.length / perFreq);
+      if (nPts < 2) throw new Error(`Invalid Touchstone "${filename}": found ${nPts} points (expected ${perFreq} numbers/row for ${numPorts}-port).`);
+
+      const freqsHz = new Float64Array(nPts);
+      const s2p = new Array(nPts);
+      for (let i = 0; i < nPts; i++) {
+        const b = i * perFreq;
+        freqsHz[i] = tokens[b] * freqUnit;
+        if (numPorts === 1) {
+          const s11 = toC(tokens[b + 1], tokens[b + 2]);
+          const yNorm = cDiv(cSub(C(1, 0), s11), cAdd(C(1, 0), s11));
+          s2p[i] = abcdToS(abcdShuntY(cScale(yNorm, 1 / z0)), z0);
+        } else if (numPorts === 2) {
+          s2p[i] = {
+            s11: toC(tokens[b + 1], tokens[b + 2]),
+            s21: toC(tokens[b + 3], tokens[b + 4]),
+            s12: toC(tokens[b + 5], tokens[b + 6]),
+            s22: toC(tokens[b + 7], tokens[b + 8]),
+          };
+        } else if (numPorts === 4) {
+          const S = Array.from({ length: 4 }, () => new Array(4));
+          let ptr = b + 1;
+          for (let r = 0; r < 4; r++) {
+            for (let col = 0; col < 4; col++) {
+              S[r][col] = toC(tokens[ptr], tokens[ptr + 1]);
+              ptr += 2;
+            }
+          }
+          const [p1p, p1n, p2p, p2n] = diffPortOrder === '12_34' ? [0, 1, 2, 3] : [0, 2, 1, 3];
+          const mix = (a, b2, c, d) => cScale(cAdd(cSub(S[a][c], S[a][d]), cSub(S[b2][d], S[b2][c])), 0.5);
+          s2p[i] = {
+            s11: mix(p1p, p1n, p1p, p1n),
+            s12: mix(p1p, p1n, p2p, p2n),
+            s21: mix(p2p, p2n, p1p, p1n),
+            s22: mix(p2p, p2n, p2p, p2n),
+          };
+        } else {
+          throw new Error(`Unsupported port count: ${numPorts}. Supported: .s1p, .s2p, .s4p.`);
+        }
+      }
+      return { filename, numPorts, z0: numPorts === 4 ? z0 * 2 : z0, seZ0: z0, format, freqsHz, s2p, fMinHz: freqsHz[0], fMaxHz: freqsHz[nPts - 1], diffPortOrder, rawText: text };
+    }
+
+    function evalTouchstoneAt(ts, f) {
+      const { freqsHz, s2p } = ts;
+      const n = freqsHz.length;
+      const interp = (a, b, t) => {
+        const ma = cAbs(a), mb = cAbs(b);
+        let pa = cArg(a), pb = cArg(b), dp = pb - pa;
+        if (dp > Math.PI) dp -= 2 * Math.PI;
+        if (dp < -Math.PI) dp += 2 * Math.PI;
+        const m = ma + (mb - ma) * t, p = pa + dp * t;
+        return C(m * Math.cos(p), m * Math.sin(p));
+      };
+      if (f <= freqsHz[0]) {
+        if (f === 0 && freqsHz[0] > 0) {
+          const s0 = s2p[0];
+          return { s11: C(s0.s11.re, 0), s12: C(Math.min(1, cAbs(s0.s12)), 0), s21: C(Math.min(1, cAbs(s0.s21)), 0), s22: C(s0.s22.re, 0) };
+        }
+        return s2p[0];
+      }
+      if (f >= freqsHz[n - 1]) {
+        const last = s2p[n - 1], prev = s2p[Math.max(0, n - 2)];
+        const df = Math.max(1, freqsHz[n - 1] - freqsHz[Math.max(0, n - 2)]);
+        const extra = f - freqsHz[n - 1];
+        const slope = Math.max(0, (Math.log(Math.max(1e-6, cAbs(prev.s21))) - Math.log(Math.max(1e-6, cAbs(last.s21)))) / df);
+        let dPhi = cArg(last.s21) - cArg(prev.s21);
+        if (dPhi > Math.PI) dPhi -= 2 * Math.PI;
+        if (dPhi < -Math.PI) dPhi += 2 * Math.PI;
+        const ph = C(Math.cos((dPhi / df) * extra), Math.sin((dPhi / df) * extra));
+        const sc = Math.exp(-Math.min(12, slope * extra));
+        return { s11: last.s11, s22: last.s22, s21: cScale(cMul(last.s21, ph), sc), s12: cScale(cMul(last.s12, ph), sc) };
+      }
+      let lo = 0, hi = n - 1;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (freqsHz[mid] <= f) lo = mid; else hi = mid;
+      }
+      const t = (f - freqsHz[lo]) / Math.max(1e-9, freqsHz[hi] - freqsHz[lo]);
+      const a = s2p[lo], b = s2p[hi];
+      return { s11: interp(a.s11, b.s11, t), s12: interp(a.s12, b.s12, t), s21: interp(a.s21, b.s21, t), s22: interp(a.s22, b.s22, t) };
+    }
+
+    function exportTouchstoneString(freqsHz, s2pArray, opts = {}) {
+      const { title = 'HFSS-3D SI Studio Export', z0 = 50, ports = 2 } = opts;
+      const lines = [`! ${title}`, `! Generated: ${new Date().toISOString()}`, `# GHZ S DB R ${ports === 4 ? z0 / 2 : z0}`];
+      const fmt = (c) => `${toDB(cAbs(c)).toFixed(4)} ${((cArg(c) * 180) / Math.PI).toFixed(3)}`;
+      for (let i = 0; i < freqsHz.length; i++) {
+        const fGhz = (freqsHz[i] / 1e9).toFixed(6);
+        const { s11, s12, s21, s22 } = s2pArray[i];
+        if (ports === 2) {
+          lines.push(`${fGhz} ${fmt(s11)} ${fmt(s21)} ${fmt(s12)} ${fmt(s22)}`);
+        } else {
+          const scc11 = cScale(s11, 0.7), scc21 = cScale(s21, 0.85);
+          const half = (a, b) => cScale(cAdd(a, b), 0.5);
+          const halfD = (a, b) => cScale(cSub(a, b), 0.5);
+          const a11 = half(s11, scc11), a13 = halfD(scc11, s11);
+          const a21 = half(s21, scc21), a23 = halfD(scc21, s21);
+          const a12 = half(s12, scc21), a14 = halfD(scc21, s12);
+          const a22 = half(s22, scc11), a24 = halfD(scc11, s22);
+          lines.push(`${fGhz} ${fmt(a11)} ${fmt(a12)} ${fmt(a13)} ${fmt(a14)}`);
+          lines.push(`        ${fmt(a21)} ${fmt(a22)} ${fmt(a23)} ${fmt(a24)}`);
+          lines.push(`        ${fmt(a13)} ${fmt(a14)} ${fmt(a11)} ${fmt(a12)}`);
+          lines.push(`        ${fmt(a23)} ${fmt(a24)} ${fmt(a21)} ${fmt(a22)}`);
+        }
+      }
+      return lines.join('\n') + '\n';
+    }
+
+    function parseOBJMesh(text) {
+      const verts = [], faces = [];
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (line.startsWith('v ')) {
+          const p = line.split(/\s+/);
+          if (p.length >= 4) verts.push([parseFloat(p[1]), parseFloat(p[2]), parseFloat(p[3])]);
+        } else if (line.startsWith('f ')) {
+          const p = line.split(/\s+/).slice(1).map((tok) => parseInt(tok.split('/')[0], 10) - 1).filter((idx) => idx >= 0 && idx < verts.length);
+          if (p.length >= 3) {
+            for (let i = 1; i < p.length - 1; i++) faces.push([p[0], p[i], p[i + 1]]);
+          }
+        }
+      }
+      if (verts.length < 3 || faces.length < 1) throw new Error('OBJ file contains no valid vertices/faces.');
+      // Normalize to unit box centered at origin
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const [x, y, z] of verts) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      }
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+      const scale = 1 / Math.max(1e-6, maxX - minX, maxY - minY, maxZ - minZ);
+      const normVerts = verts.map(([x, y, z]) => [(x - cx) * scale, (y - cy) * scale, (z - cz) * scale]);
+      // Cap faces for fast interactive 60fps canvas rendering
+      const step = Math.max(1, Math.floor(faces.length / 450));
+      const decFaces = [];
+      for (let i = 0; i < faces.length; i += step) decFaces.push(faces[i]);
+      return { verts: normVerts, faces: decFaces };
+    }
+
+    // ---------------- Radix-2 FFT ----------------
+    function fftRadix2(re, im, inverse = false) {
+      const n = re.length;
+      for (let i = 1, j = 0; i < n; i++) {
+        let bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+          let t = re[i]; re[i] = re[j]; re[j] = t;
+          t = im[i]; im[i] = im[j]; im[j] = t;
+        }
+      }
+      const sign = inverse ? 1 : -1;
+      for (let len = 2; len <= n; len <<= 1) {
+        const ang = (sign * 2 * Math.PI) / len;
+        const wLR = Math.cos(ang), wLI = Math.sin(ang);
+        const half = len >> 1;
+        for (let i = 0; i < n; i += len) {
+          let wR = 1, wI = 0;
+          for (let j = 0; j < half; j++) {
+            const uR = re[i + j], uI = im[i + j];
+            const vR = re[i + j + half] * wR - im[i + j + half] * wI;
+            const vI = re[i + j + half] * wI + im[i + j + half] * wR;
+            re[i + j] = uR + vR; im[i + j] = uI + vI;
+            re[i + j + half] = uR - vR; im[i + j + half] = uI - vI;
+            const nWR = wR * wLR - wI * wLI;
+            wI = wR * wLI + wI * wLR; wR = nWR;
+          }
+        }
+      }
+      if (inverse) {
+        for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+      }
+    }
+
+    function simulateChannelFrequency(blocks, opts) {
+      const { nFreq = 512, fMaxGHz = 64, z0 = 50 } = opts;
+      const fMax = fMaxGHz * 1e9, df = fMax / nFreq;
+      const freqsHz = new Float64Array(nFreq + 1);
+      const sTotal = new Array(nFreq + 1);
+      const blockS = {};
+      for (const b of blocks) blockS[b.id] = new Array(nFreq + 1);
+
+      for (let i = 0; i <= nFreq; i++) {
+        const f = i * df;
+        freqsHz[i] = f;
+        let Mtot = abcdIdentity();
+        for (const b of blocks) {
+          if (!b.enabled) continue;
+          let Mb;
+          if (b.mode === 'touchstone' && b.touchstone) {
+            const sv = evalTouchstoneAt(b.touchstone, f);
+            blockS[b.id][i] = sv;
+            Mb = sToAbcd(sv, z0);
+          } else {
+            if (b.type === 'pad') Mb = computePadABCD(f, b.params);
+            else if (b.type === 'via') Mb = computeViaABCD(f, b.params);
+            else if (b.type === 'clearance') Mb = computeClearanceABCD(f, b.params);
+            else if (b.type === 'connector') Mb = computeConnectorABCD(f, b.params);
+            else Mb = computeTraceABCD(f, b.params, z0);
+            blockS[b.id][i] = abcdToS(Mb, z0);
+          }
+          Mtot = mat2Mul(Mtot, Mb);
+        }
+        sTotal[i] = abcdToS(Mtot, z0);
+      }
+      return { freqsHz, df, fMax, nFreq, z0, sTotal, blockS };
+    }
+
+    function computeTimeDomainAndFFE(freqSim, txCfg) {
+      const { freqsHz, df, nFreq, z0, sTotal } = freqSim;
+      const {
+        dataRateGbps, modulation, riseTimePs, txSwingMv, windowType,
+        preCursors, mainCursor, postCursors, preCount, postCount, normalizeTaps,
+      } = txCfg;
+
+      const baudGHz = modulation === 'PAM4' ? dataRateGbps * 0.5 : dataRateGbps;
+      const uiSec = 1 / (baudGHz * 1e9);
+      const uiPs = uiSec * 1e12;
+      const nyquistHz = baudGHz * 0.5e9;
+
+      const rawTaps = [];
+      for (let k = -4; k <= 6; k++) {
+        let w = 0;
+        if (k < 0) w = Math.abs(k) <= preCount ? (preCursors[4 + k] || 0) : 0;
+        else if (k === 0) w = mainCursor;
+        else w = k <= postCount ? (postCursors[k - 1] || 0) : 0;
+        rawTaps.push({ k, w });
+      }
+      let l1 = rawTaps.reduce((a, t) => a + Math.abs(t.w), 0);
+      if (l1 < 1e-6) l1 = 1;
+      const taps = rawTaps.map((t) => ({ k: t.k, w: normalizeTaps ? t.w / l1 : t.w }));
+
+      const padFactor = 4;
+      const nFFT = 2 * nFreq * padFactor;
+      const dt = 1 / (nFFT * df);
+      const dtPs = dt * 1e12;
+
+      const win = new Float64Array(nFreq + 1);
+      for (let i = 0; i <= nFreq; i++) {
+        const u = i / nFreq;
+        if (windowType === 'none') win[i] = 1;
+        else if (windowType === 'raised_cosine') win[i] = 0.5 * (1 + Math.cos(Math.PI * u));
+        else win[i] = u <= 0.75 ? 1 : 0.5 * (1 + Math.cos(Math.PI * ((u - 0.75) / 0.25)));
+      }
+
+      const doIFFT = (Harr) => {
+        const re = new Float64Array(nFFT), im = new Float64Array(nFFT);
+        re[0] = Harr[0].re * win[0];
+        for (let i = 1; i < nFreq; i++) {
+          const hr = Harr[i].re * win[i], hi = Harr[i].im * win[i];
+          re[i] = hr; im[i] = hi;
+          re[nFFT - i] = hr; im[nFFT - i] = -hi;
+        }
+        re[nFreq] = Harr[nFreq].re * win[nFreq];
+        fftRadix2(re, im, true);
+        for (let i = 0; i < nFFT; i++) re[i] *= padFactor;
+        return re;
+      };
+
+      const s21Arr = sTotal.map((s) => s.s21);
+      const hRawDisc = doIFFT(s21Arr);
+
+      const hFFE = new Array(nFreq + 1);
+      const s21EqArr = new Array(nFreq + 1);
+      for (let i = 0; i <= nFreq; i++) {
+        const f = freqsHz[i];
+        let sr = 0, si = 0;
+        for (const { k, w } of taps) {
+          if (w === 0) continue;
+          const phi = -2 * Math.PI * f * k * uiSec;
+          sr += w * Math.cos(phi);
+          si += w * Math.sin(phi);
+        }
+        hFFE[i] = C(sr, si);
+        s21EqArr[i] = cMul(s21Arr[i], hFFE[i]);
+      }
+      const hEqDisc = doIFFT(s21EqArr);
+
+      const sigmaT = Math.max(dt, (riseTimePs * 1e-12) / 2.56);
+      const sbrRawArr = new Array(nFreq + 1), sbrEqArr = new Array(nFreq + 1);
+      for (let i = 0; i <= nFreq; i++) {
+        const f = freqsHz[i];
+        const x = Math.PI * f * uiSec;
+        const sinc = x < 1e-9 ? 1 : Math.sin(x) / x;
+        const gauss = Math.exp(-0.5 * Math.pow(2 * Math.PI * f * sigmaT, 2));
+        const Ptx = cScale(C(Math.cos(-x), Math.sin(-x)), sinc * gauss);
+        sbrRawArr[i] = cMul(s21Arr[i], Ptx);
+        sbrEqArr[i] = cMul(s21EqArr[i], Ptx);
+      }
+
+      const pulseScale = uiSec / (dt * padFactor);
+      const pRaw = doIFFT(sbrRawArr), pEq = doIFFT(sbrEqArr);
+      for (let i = 0; i < nFFT; i++) { pRaw[i] *= pulseScale; pEq[i] *= pulseScale; }
+
+      const hScalePerNs = 1e-9 / (dt * padFactor);
+      const hRawPerNs = new Float64Array(nFFT), hEqPerNs = new Float64Array(nFFT);
+      for (let i = 0; i < nFFT; i++) { hRawPerNs[i] = hRawDisc[i] * hScalePerNs; hEqPerNs[i] = hEqDisc[i] * hScalePerNs; }
+
+      // TDR Impedance from S11
+      const tdrSigma = Math.max(12e-12, riseTimePs * 1e-12) / 2.56;
+      const s11Filt = sTotal.map((s, i) => cScale(s.s11, Math.exp(-0.5 * Math.pow(2 * Math.PI * freqsHz[i] * tdrSigma, 2))));
+      const s11Imp = doIFFT(s11Filt);
+      const tdrZ = new Float64Array(nFFT);
+      let accRho = 0;
+      for (let i = 0; i < nFFT; i++) {
+        accRho += s11Imp[i] / padFactor;
+        const rc = Math.max(-0.92, Math.min(0.92, accRho));
+        tdrZ[i] = z0 * ((1 + rc) / (1 - rc));
+      }
+
+      const maxSearch = Math.floor(nFFT * 0.65);
+      let peakRawIdx = 0, peakRawVal = -1, peakEqIdx = 0, peakEqVal = -1, hPeakIdx = 0, hPeakVal = -1;
+      for (let i = 0; i < maxSearch; i++) {
+        if (pRaw[i] > peakRawVal) { peakRawVal = pRaw[i]; peakRawIdx = i; }
+        if (pEq[i] > peakEqVal) { peakEqVal = pEq[i]; peakEqIdx = i; }
+        if (Math.abs(hRawPerNs[i]) > hPeakVal) { hPeakVal = Math.abs(hRawPerNs[i]); hPeakIdx = i; }
+      }
+
+      const sampleLin = (arr, idxF) => {
+        const i0 = Math.floor(idxF);
+        if (i0 < 0 || i0 >= arr.length - 1) return 0;
+        const f = idxF - i0;
+        return arr[i0] * (1 - f) + arr[i0 + 1] * f;
+      };
+      const samplesPerUI = uiSec / dt;
+      const cursorSamplesRaw = [], cursorSamplesEq = [];
+      for (let k = -4; k <= 6; k++) {
+        const iR = peakRawIdx + k * samplesPerUI;
+        const iE = peakEqIdx + k * samplesPerUI;
+        cursorSamplesRaw.push({ k, tPs: iR * dtPs, val: sampleLin(pRaw, iR) });
+        cursorSamplesEq.push({ k, tPs: iE * dtPs, val: sampleLin(pEq, iE) });
+      }
+
+      const computePDA = (pArr, pIdx) => {
+        const main = pArr[pIdx];
+        let preISI = 0, postISI = 0;
+        for (let k = -12; k <= 28; k++) {
+          if (k === 0) continue;
+          const v = Math.abs(sampleLin(pArr, pIdx + k * samplesPerUI));
+          if (k < 0) preISI += v; else postISI += v;
+        }
+        const totalISI = preISI + postISI;
+        const eyeHeightMv = modulation === 'PAM4'
+          ? Math.max(0, (main / 3 - totalISI) * txSwingMv)
+          : Math.max(0, (main - totalISI) * txSwingMv);
+        let openPhases = 0;
+        const nPhase = 40;
+        for (let s = 0; s < nPhase; s++) {
+          const center = pIdx + (-0.5 + (s + 0.5) / nPhase) * samplesPerUI;
+          const mV = sampleLin(pArr, center);
+          let isi = 0;
+          for (let k = -10; k <= 24; k++) if (k !== 0) isi += Math.abs(sampleLin(pArr, center + k * samplesPerUI));
+          if ((modulation === 'PAM4' ? mV / 3 - isi : mV - isi) > 0) openPhases++;
+        }
+        const eyeWidthUI = openPhases / nPhase;
+        const snrDb = 20 * Math.log10(Math.max(1e-6, main) / Math.max(1e-6, totalISI));
+        return { main, preISI, postISI, totalISI, eyeHeightMv, eyeWidthUI, snrDb };
+      };
+
+      const nyqIdx = Math.min(nFreq, Math.round(nyquistHz / df));
+      return {
+        nFFT, dt, dtPs, uiSec, uiPs, baudGHz, nyquistGHz: nyquistHz / 1e9,
+        taps, rawL1Norm: l1, hFFE, s21EqArr, hRawPerNs, hEqPerNs, pRaw, pEq, tdrZ,
+        hPeakIdx, hPeakVal, hPeakTimePs: hPeakIdx * dtPs,
+        peakRawIdx, peakRawTimePs: peakRawIdx * dtPs,
+        peakEqIdx, peakEqTimePs: peakEqIdx * dtPs,
+        samplesPerUI, cursorSamplesRaw, cursorSamplesEq,
+        pdaRaw: computePDA(pRaw, peakRawIdx),
+        pdaEq: computePDA(pEq, peakEqIdx),
+        ilNyquistDb: toDB(cAbs(sTotal[nyqIdx].s21)),
+        rlNyquistDb: toDB(cAbs(sTotal[nyqIdx].s11)),
+        ilEqNyquistDb: toDB(cAbs(s21EqArr[nyqIdx])),
+      };
+    }
+
+    function optimizeTXFFE(pRaw, peakRawIdx, samplesPerUI, preCount, postCount, lambda = 1e-4) {
+      const nPre = Math.max(0, Math.min(4, preCount));
+      const nPost = Math.max(0, Math.min(6, postCount));
+      const nTaps = nPre + 1 + nPost;
+      const sampleLin = (idxF) => {
+        const i0 = Math.floor(idxF);
+        if (i0 < 0 || i0 >= pRaw.length - 1) return 0;
+        const f = idxF - i0;
+        return pRaw[i0] * (1 - f) + pRaw[i0 + 1] * f;
+      };
+      const mMin = -8, mMax = 18, nRows = mMax - mMin + 1;
+      const P = Array.from({ length: nRows }, () => new Float64Array(nTaps));
+      const target = new Float64Array(nRows);
+      for (let r = 0; r < nRows; r++) {
+        const m = mMin + r;
+        target[r] = m === 0 ? 1 : 0;
+        for (let j = 0; j < nTaps; j++) P[r][j] = sampleLin(peakRawIdx + (m - (-nPre + j)) * samplesPerUI);
+      }
+      const A = Array.from({ length: nTaps }, () => new Float64Array(nTaps));
+      const b = new Float64Array(nTaps);
+      for (let i = 0; i < nTaps; i++) {
+        for (let j = 0; j < nTaps; j++) {
+          let s = 0;
+          for (let r = 0; r < nRows; r++) s += P[r][i] * P[r][j];
+          A[i][j] = s + (i === j ? lambda : 0);
+        }
+        let sb = 0;
+        for (let r = 0; r < nRows; r++) sb += P[r][i] * target[r];
+        b[i] = sb;
+      }
+      // Solve Ax = b
+      const M = A.map((row, i) => { const r = new Float64Array(nTaps + 1); r.set(row); r[nTaps] = b[i]; return r; });
+      for (let col = 0; col < nTaps; col++) {
+        let piv = col;
+        for (let r = col + 1; r < nTaps; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
+        if (piv !== col) { const t = M[col]; M[col] = M[piv]; M[piv] = t; }
+        const d = Math.abs(M[col][col]) < 1e-12 ? 1e-12 : M[col][col];
+        for (let r = col + 1; r < nTaps; r++) {
+          const fac = M[r][col] / d;
+          for (let c = col; c <= nTaps; c++) M[r][c] -= fac * M[col][c];
+        }
+      }
+      const x = new Float64Array(nTaps);
+      for (let r = nTaps - 1; r >= 0; r--) {
+        let s = M[r][nTaps];
+        for (let c = r + 1; c < nTaps; c++) s -= M[r][c] * x[c];
+        x[r] = s / (Math.abs(M[r][r]) < 1e-12 ? 1e-12 : M[r][r]);
+      }
+      let l1 = 0;
+      for (let i = 0; i < nTaps; i++) l1 += Math.abs(x[i]);
+      if (l1 < 1e-9) l1 = 1;
+      const sign = x[nPre] < 0 ? -1 : 1;
+      const preCursors = [0, 0, 0, 0], postCursors = [0, 0, 0, 0, 0, 0];
+      let mainCursor = 1;
+      for (let j = 0; j < nTaps; j++) {
+        const k = -nPre + j;
+        const val = Number(((sign * x[j]) / l1).toFixed(3));
+        if (k < 0) preCursors[4 + k] = val;
+        else if (k === 0) mainCursor = val;
+        else postCursors[k - 1] = val;
+      }
+      return { preCursors, mainCursor, postCursors };
+    }
+
+    function generateEyeTraces(pArr, peakIdx, samplesPerUI, modulation, txSwingMv, numUI = 140) {
+      const ptsPer2UI = 84;
+      const traces = [];
+      const halfSwing = txSwingMv * 0.5;
+      const symbols = new Float64Array(numUI + 40);
+      let lfsr = 0x5A3F1;
+      const nextBit = () => {
+        const bit = ((lfsr >> 0) ^ (lfsr >> 2) ^ (lfsr >> 3) ^ (lfsr >> 5)) & 1;
+        lfsr = (lfsr >> 1) | (bit << 18);
+        return bit;
+      };
+      for (let i = 0; i < symbols.length; i++) {
+        if (modulation === 'PAM4') {
+          const lvl = (nextBit() << 1) | nextBit();
+          symbols[i] = lvl === 0 ? -1 : lvl === 1 ? -1 / 3 : lvl === 2 ? 1 / 3 : 1;
+        } else {
+          symbols[i] = nextBit() ? 1 : -1;
+        }
+      }
+      const sampleLin = (idxF) => {
+        const i0 = Math.floor(idxF);
+        if (i0 < 0 || i0 >= pArr.length - 1) return 0;
+        const f = idxF - i0;
+        return pArr[i0] * (1 - f) + pArr[i0 + 1] * f;
+      };
+      const kMin = -6, kMax = 14, kLen = kMax - kMin + 1;
+      const kernel = Array.from({ length: ptsPer2UI }, (_, s) => {
+        const phaseUI = -1.0 + (2.0 * s) / (ptsPer2UI - 1);
+        const row = new Float64Array(kLen);
+        for (let ki = 0; ki < kLen; ki++) row[ki] = sampleLin(peakIdx + (phaseUI - (kMin + ki)) * samplesPerUI);
+        return row;
+      });
+      for (let sym = 16; sym < 16 + numUI; sym += 2) {
+        const tr = new Float32Array(ptsPer2UI);
+        for (let s = 0; s < ptsPer2UI; s++) {
+          const kr = kernel[s];
+          let v = 0;
+          for (let ki = 0; ki < kLen; ki++) v += symbols[sym + kMin + ki] * kr[ki];
+          tr[s] = v * halfSwing;
+        }
+        traces.push(tr);
+      }
+      return { traces, ptsPer2UI };
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE & PRESETS
+    // =========================================================================
+    let nextBlockId = 100;
+    function makePreset(key) {
+      if (key === '112g_pam4') {
+        return {
+          tx: { dataRateGbps: 112, modulation: 'PAM4', riseTimePs: 5, txSwingMv: 850, preCount: 4, postCount: 6, preCursors: [0, 0, -0.01, -0.09], mainCursor: 0.72, postCursors: [-0.14, 0.02, -0.02, 0, 0, 0], normalizeTaps: true },
+          blocks: [
+            { id: 'tx_pad', name: 'TX BGA Launch Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 11, padLengthMil: 24, dielectricHMil: 4, er: 3.02, tand: 0.0021, gndVoidPercent: 60 }, touchstone: null },
+            { id: 'tx_via', name: 'TX Via + Pad + Clearance', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 7, viaPadDiaMil: 15, antipadDiaMil: 40, signalDepthMil: 18, stubLengthMil: 5, er: 3.02, tand: 0.0021, gndViaPitchMil: 36 }, touchstone: null },
+            { id: 'trace1', name: 'Main Stripline (Tachyon)', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 140, widthMil: 4.8, heightMil: 4.2, thicknessMil: 1.4, material: 'tachyon100g', er: 3.02, tand: 0.0021, roughnessUm: 0.45, topology: 'stripline', targetZ0: 50 }, touchstone: null },
+            { id: 'conn', name: 'QSFP-DD / OSFP Connector', type: 'connector', enabled: true, mode: 'parametric', params: { preset: 'qsfp_dd', ...CONNECTOR_PRESETS.qsfp_dd }, touchstone: null, objMesh: null },
+            { id: 'trace2', name: 'RX Stripline (Tachyon)', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 75, widthMil: 4.8, heightMil: 4.2, thicknessMil: 1.4, material: 'tachyon100g', er: 3.02, tand: 0.0021, roughnessUm: 0.45, topology: 'stripline', targetZ0: 50 }, touchstone: null },
+            { id: 'rx_via', name: 'RX Via + Pad + Clearance', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 7, viaPadDiaMil: 15, antipadDiaMil: 40, signalDepthMil: 18, stubLengthMil: 5, er: 3.02, tand: 0.0021, gndViaPitchMil: 36 }, touchstone: null },
+            { id: 'rx_pad', name: 'RX BGA Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 11, padLengthMil: 24, dielectricHMil: 4, er: 3.02, tand: 0.0021, gndVoidPercent: 60 }, touchstone: null },
+          ],
+          emFreqGHz: 28,
+        };
+      }
+      if (key === 'pcie5_nrz') {
+        return {
+          tx: { dataRateGbps: 32, modulation: 'NRZ', riseTimePs: 12, txSwingMv: 800, preCount: 4, postCount: 6, preCursors: [0, 0, 0, -0.10], mainCursor: 0.72, postCursors: [-0.15, -0.02, -0.01, 0, 0, 0], normalizeTaps: true },
+          blocks: [
+            { id: 'tx_pad', name: 'TX Launch Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 14, padLengthMil: 34, dielectricHMil: 4.5, er: 4.2, tand: 0.018, gndVoidPercent: 35 }, touchstone: null },
+            { id: 'tx_via', name: 'TX Via + Pad + Clearance', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 8, viaPadDiaMil: 18, antipadDiaMil: 36, signalDepthMil: 24, stubLengthMil: 14, er: 4.2, tand: 0.018, gndViaPitchMil: 42 }, touchstone: null },
+            { id: 'trace1', name: 'Motherboard Trace (FR-4)', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 160, widthMil: 5.0, heightMil: 4.5, thicknessMil: 1.4, material: 'fr4', er: 4.2, tand: 0.018, roughnessUm: 1.8, topology: 'stripline', targetZ0: 50 }, touchstone: null },
+            { id: 'conn', name: 'PCIe Gen5 CEM Connector', type: 'connector', enabled: true, mode: 'parametric', params: { preset: 'pcie_cem', ...CONNECTOR_PRESETS.pcie_cem }, touchstone: null, objMesh: null },
+            { id: 'trace2', name: 'Add-In Card Trace (FR-4)', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 70, widthMil: 5.0, heightMil: 4.5, thicknessMil: 1.4, material: 'fr4', er: 4.2, tand: 0.018, roughnessUm: 1.8, topology: 'microstrip', targetZ0: 50 }, touchstone: null },
+            { id: 'rx_via', name: 'RX Via + Pad + Clearance', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 8, viaPadDiaMil: 18, antipadDiaMil: 36, signalDepthMil: 20, stubLengthMil: 10, er: 4.2, tand: 0.018, gndViaPitchMil: 42 }, touchstone: null },
+            { id: 'rx_pad', name: 'RX Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 14, padLengthMil: 34, dielectricHMil: 4.5, er: 4.2, tand: 0.018, gndVoidPercent: 35 }, touchstone: null },
+          ],
+          emFreqGHz: 16,
+        };
+      }
+      if (key === 'via_stub') {
+        return {
+          tx: { dataRateGbps: 56, modulation: 'PAM4', riseTimePs: 10, txSwingMv: 800, preCount: 4, postCount: 6, preCursors: [0, 0, -0.01, -0.08], mainCursor: 0.74, postCursors: [-0.12, 0.03, -0.02, 0, 0, 0], normalizeTaps: true },
+          blocks: [
+            { id: 'tx_pad', name: 'TX Launch Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 14, padLengthMil: 32, dielectricHMil: 4.5, er: 3.4, tand: 0.004, gndVoidPercent: 40 }, touchstone: null },
+            { id: 'tx_via', name: 'TX Via (60 mil Long Stub!)', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 10, viaPadDiaMil: 22, antipadDiaMil: 34, signalDepthMil: 18, stubLengthMil: 60, er: 3.4, tand: 0.004, gndViaPitchMil: 44 }, touchstone: null },
+            { id: 'trace1', name: 'Main PCB Trace (Megtron-6)', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 140, widthMil: 5.0, heightMil: 4.5, thicknessMil: 1.4, material: 'megtron6', er: 3.4, tand: 0.004, roughnessUm: 0.8, topology: 'stripline', targetZ0: 50 }, touchstone: null },
+            { id: 'conn', name: 'Backplane Connector', type: 'connector', enabled: true, mode: 'parametric', params: { preset: 'examax', ...CONNECTOR_PRESETS.examax }, touchstone: null, objMesh: null },
+            { id: 'trace2', name: 'RX PCB Trace', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 70, widthMil: 5.0, heightMil: 4.5, thicknessMil: 1.4, material: 'megtron6', er: 3.4, tand: 0.004, roughnessUm: 0.8, topology: 'stripline', targetZ0: 50 }, touchstone: null },
+            { id: 'rx_via', name: 'RX Via + Pad + Clearance', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 8, viaPadDiaMil: 18, antipadDiaMil: 38, signalDepthMil: 20, stubLengthMil: 10, er: 3.4, tand: 0.004, gndViaPitchMil: 40 }, touchstone: null },
+            { id: 'rx_pad', name: 'RX Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 14, padLengthMil: 32, dielectricHMil: 4.5, er: 3.4, tand: 0.004, gndVoidPercent: 40 }, touchstone: null },
+          ],
+          emFreqGHz: 26.5,
+        };
+      }
+      // Default: 56G PAM4 Backplane + Connector
+      return {
+        tx: { dataRateGbps: 56, modulation: 'PAM4', riseTimePs: 10, txSwingMv: 800, preCount: 4, postCount: 6, preCursors: [-0.002, -0.003, -0.004, -0.065], mainCursor: 0.760, postCursors: [-0.130, -0.003, -0.025, -0.002, -0.002, -0.005], normalizeTaps: true },
+        blocks: [
+          { id: 'tx_pad', name: 'TX Launch Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 14, padLengthMil: 32, dielectricHMil: 4.5, er: 3.4, tand: 0.004, gndVoidPercent: 40 }, touchstone: null },
+          { id: 'tx_via', name: 'TX Via + Pad + Clearance', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 8, viaPadDiaMil: 18, antipadDiaMil: 38, signalDepthMil: 22, stubLengthMil: 12, er: 3.4, tand: 0.004, gndViaPitchMil: 40 }, touchstone: null },
+          { id: 'trace1', name: 'Main Trace (Megtron-6)', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 160, widthMil: 5.0, heightMil: 4.5, thicknessMil: 1.4, material: 'megtron6', er: 3.4, tand: 0.004, roughnessUm: 0.8, topology: 'stripline', targetZ0: 50 }, touchstone: null },
+          { id: 'conn', name: 'HS Backplane Connector', type: 'connector', enabled: true, mode: 'parametric', params: { preset: 'examax', ...CONNECTOR_PRESETS.examax }, touchstone: null, objMesh: null },
+          { id: 'trace2', name: 'RX Trace (Megtron-6)', type: 'trace', enabled: true, mode: 'parametric', params: { lengthMm: 80, widthMil: 5.0, heightMil: 4.5, thicknessMil: 1.4, material: 'megtron6', er: 3.4, tand: 0.004, roughnessUm: 0.8, topology: 'stripline', targetZ0: 50 }, touchstone: null },
+          { id: 'rx_via', name: 'RX Via + Pad + Clearance', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 8, viaPadDiaMil: 18, antipadDiaMil: 38, signalDepthMil: 22, stubLengthMil: 10, er: 3.4, tand: 0.004, gndViaPitchMil: 40 }, touchstone: null },
+          { id: 'rx_pad', name: 'RX Termination Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 14, padLengthMil: 32, dielectricHMil: 4.5, er: 3.4, tand: 0.004, gndVoidPercent: 40 }, touchstone: null },
+        ],
+        emFreqGHz: 14.0,
+      };
+    }
+
+    const initPreset = makePreset('56g_pam4');
+    const state = {
+      blocks: initPreset.blocks,
+      selectedBlockId: 'tx_via',
+      tx: initPreset.tx,
+      solver: { fMaxGHz: 64, nFreq: 512, z0: 50, windowType: 'tukey' },
+      view3d: {
+        yaw: -0.62, pitch: 0.42, dist: 16.5, panX: 0, panY: 0,
+        showEField: true, showMesh: false, showPlanes: true, showLabels: true,
+        emFreqGHz: initPreset.emFreqGHz, dielectricOpacity: 0.32, zScale: 1.0,
+        playing: true, phase: 0,
+      },
+      ui: {
+        leftTab: 'channel',
+        plotTab: 'impulse',
+        impulseMode: 'both', // 'impulse' | 'pulse' | 'both'
+        impulseZoom: true,
+        showSelectedBlockS21: true,
+      },
+      sim: { freq: null, td: null, eyeRaw: null, eyeEq: null },
+      pendingUploadBlockId: null,
+    };
+
+    // =========================================================================
+    // 3. THEME HELPER (LIVE LIGHT/DARK ADAPTATION)
+    // =========================================================================
+    function getThemeColors() {
+      const cs = getComputedStyle(document.documentElement);
+      const getVar = (name, fallback) => {
+        const v = cs.getPropertyValue(name).trim();
+        return v || fallback;
+      };
+      const isLight = document.documentElement.classList.contains('light') ||
+        (getVar('--background', '').startsWith('#f') || getVar('--background', '').startsWith('rgb(25') || getVar('--background', '').startsWith('rgb(24'));
+      return {
+        isLight,
+        bg: getVar('--background', isLight ? '#f8fafc' : '#0f172a'),
+        card: getVar('--card', isLight ? '#ffffff' : '#1e293b'),
+        fg: getVar('--foreground', isLight ? '#0f172a' : '#f1f5f9'),
+        muted: getVar('--muted-foreground', isLight ? '#64748b' : '#94a3b8'),
+        border: getVar('--border', isLight ? '#cbd5e1' : '#334155'),
+        primary: getVar('--primary', '#2563eb'),
+        chart1: getVar('--chart-1', '#2563eb'),
+        chart2: getVar('--chart-2', '#10b981'),
+        chart3: getVar('--chart-3', '#f59e0b'),
+        chart4: getVar('--chart-4', '#ef4444'),
+        chart5: getVar('--chart-5', '#06b6d4'),
+        viewportBgTop: isLight ? '#e8eef5' : '#0b1220',
+        viewportBgBot: isLight ? '#d5e0ec' : '#131d31',
+        gridLine: isLight ? 'rgba(15,23,42,0.09)' : 'rgba(226,232,240,0.09)',
+      };
+    }
+
+    // =========================================================================
+    // 4. SIMULATION PIPELINE
+    // =========================================================================
+    function runSimulation(recomputeFreq = true) {
+      if (recomputeFreq || !state.sim.freq) {
+        state.sim.freq = simulateChannelFrequency(state.blocks, state.solver);
+      }
+      state.sim.td = computeTimeDomainAndFFE(state.sim.freq, {
+        ...state.tx,
+        windowType: state.solver.windowType,
+      });
+      state.sim.eyeRaw = generateEyeTraces(state.sim.td.pRaw, state.sim.td.peakRawIdx, state.sim.td.samplesPerUI, state.tx.modulation, state.tx.txSwingMv, 120);
+      state.sim.eyeEq = generateEyeTraces(state.sim.td.pEq, state.sim.td.peakEqIdx, state.sim.td.samplesPerUI, state.tx.modulation, state.tx.txSwingMv, 120);
+
+      updateKPIs();
+      renderTapStemChart();
+      renderPlot();
+      update3DHud();
+    }
+
+    function updateKPIs() {
+      const td = state.sim.td;
+      if (!td) return;
+      document.getElementById('kpiNyqFreq').textContent = `(${td.nyquistGHz.toFixed(1)}G)`;
+      document.getElementById('kpiIL').textContent = td.ilNyquistDb.toFixed(2);
+      document.getElementById('kpiRL').textContent = td.rlNyquistDb.toFixed(2);
+      document.getElementById('kpiImpPeak').textContent = `${td.hPeakVal.toFixed(1)}/ns`;
+      document.getElementById('kpiImpDelay').textContent = `${td.hPeakTimePs.toFixed(0)}ps`;
+      document.getElementById('kpiSnrRaw').textContent = td.pdaRaw.snrDb.toFixed(1);
+      document.getElementById('kpiSnrEq').textContent = td.pdaEq.snrDb.toFixed(1);
+      document.getElementById('kpiEyeH').textContent = td.pdaEq.eyeHeightMv.toFixed(1);
+      document.getElementById('kpiMod').textContent = state.tx.modulation;
+      document.getElementById('kpiEyeW').textContent = td.pdaEq.eyeWidthUI.toFixed(2);
+      document.getElementById('kpiUI').textContent = td.uiPs.toFixed(1);
+      document.getElementById('txBaudInfo').textContent = `${td.baudGHz.toFixed(1)} GBaud · ${td.uiPs.toFixed(1)} ps UI`;
+
+      // Pre-shoot and De-emphasis readouts
+      const cM1 = td.taps.find((t) => t.k === -1)?.w || 0;
+      const c0 = td.taps.find((t) => t.k === 0)?.w || 1;
+      const cP1 = td.taps.find((t) => t.k === 1)?.w || 0;
+      const preDb = c0 > 0 ? 20 * Math.log10(Math.max(1e-3, (c0 - cM1) / Math.max(1e-3, c0 + cM1))) : 0;
+      const deDb = c0 > 0 ? 20 * Math.log10(Math.max(1e-3, (c0 + cP1) / Math.max(1e-3, c0 - cP1))) : 0;
+      document.getElementById('ffePreshootDb').textContent = `${preDb >= 0 ? '+' : ''}${preDb.toFixed(2)} dB`;
+      document.getElementById('ffeDeemphDb').textContent = `${deDb.toFixed(2)} dB`;
+      document.getElementById('ffeNormReadout').textContent = `∑|c|=${td.rawL1Norm.toFixed(3)}`;
+    }
+
+    function update3DHud() {
+      const fSim = state.sim.freq;
+      if (!fSim) return;
+      const idx = Math.min(fSim.nFreq, Math.round((state.view3d.emFreqGHz * 1e9) / fSim.df));
+      const s = fSim.sTotal[idx];
+      document.getElementById('hud3DInfo').textContent =
+        `f_EM = ${state.view3d.emFreqGHz.toFixed(1)} GHz · |S21| = ${toDB(cAbs(s.s21)).toFixed(2)} dB · |S11| = ${toDB(cAbs(s.s11)).toFixed(2)} dB`;
+    }
+
+    // =========================================================================
+    // 5. LEFT INSPECTOR UI (CHANNEL CASCADE, TOUCHSTONE IMPORT, 11-TAP TX FFE)
+    // =========================================================================
+    const TYPE_META = {
+      pad: { label: 'PAD', desc: 'PCB Launch / BGA Pad' },
+      via: { label: 'VIA', desc: 'Via + Via Pad + Clearance' },
+      clearance: { label: 'CLR', desc: 'Antipad / Plane Clearance' },
+      trace: { label: 'TRC', desc: 'High-Speed PCB Trace' },
+      connector: { label: 'CON', desc: 'High-Speed Connector' },
+    };
+
+    function renderCascadeList() {
+      const el = document.getElementById('cascadeList');
+      el.innerHTML = '';
+      state.blocks.forEach((b, idx) => {
+        const selected = b.id === state.selectedBlockId;
+        const meta = TYPE_META[b.type] || { label: 'BLK' };
+        const isTS = b.mode === 'touchstone' && b.touchstone;
+        const row = document.createElement('div');
+        row.className = `cascade-node rounded border px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer text-xs ${
+          selected
+            ? 'border-[var(--primary)] bg-[var(--secondary)]'
+            : 'border-[var(--border)] bg-[var(--background)]'
+        } ${b.enabled ? '' : 'opacity-50'}`;
+
+        row.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <input type="checkbox" ${b.enabled ? 'checked' : ''} data-toggle-id="${b.id}" class="accent-[var(--primary)] shrink-0 cursor-pointer" title="Enable/Bypass stage" />
+            <span class="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] shrink-0">${meta.label}</span>
+            <div class="min-w-0">
+              <div class="font-medium truncate">${b.name}</div>
+              <div class="text-[11px] text-[var(--muted-foreground)] truncate font-mono">
+                ${isTS ? `Touchstone: ${b.touchstone.filename} (${b.touchstone.numPorts}P)` : getBlockQuickSummary(b)}
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button data-upload-id="${b.id}" title="Import .s1p/.s2p/.s4p S-parameter file" class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-[11px] font-mono cursor-pointer">
+              ${isTS ? 'S-Par✓' : '↑S-Par'}
+            </button>
+            ${state.blocks.length > 2 ? `<button data-del-id="${b.id}" title="Remove block" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer">×</button>` : ''}
+          </div>
+        `;
+
+        row.addEventListener('click', (ev) => {
+          if (ev.target.closest('input') || ev.target.closest('button')) return;
+          state.selectedBlockId = b.id;
+          renderCascadeList();
+          renderBlockInspector();
+          if (state.ui.plotTab === 'sparams') renderPlot();
+        });
+        el.appendChild(row);
+      });
+
+      el.querySelectorAll('[data-toggle-id]').forEach((cb) => {
+        cb.addEventListener('change', (e) => {
+          const blk = state.blocks.find((x) => x.id === e.target.dataset.toggleId);
+          if (blk) { blk.enabled = e.target.checked; renderCascadeList(); runSimulation(true); }
+        });
+      });
+      el.querySelectorAll('[data-upload-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.pendingUploadBlockId = btn.dataset.uploadId;
+          state.selectedBlockId = btn.dataset.uploadId;
+          renderCascadeList();
+          renderBlockInspector();
+          document.getElementById('touchstoneFileInput').value = '';
+          document.getElementById('touchstoneFileInput').click();
+        });
+      });
+      el.querySelectorAll('[data-del-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.blocks = state.blocks.filter((x) => x.id !== btn.dataset.delId);
+          if (state.selectedBlockId === btn.dataset.delId) state.selectedBlockId = state.blocks[0]?.id || null;
+          renderCascadeList();
+          renderBlockInspector();
+          runSimulation(true);
+        });
+      });
+    }
+
+    function getBlockQuickSummary(b) {
+      const p = b.params;
+      if (b.type === 'pad') return `W=${p.padWidthMil}mil L=${p.padLengthMil}mil Void=${p.gndVoidPercent}%`;
+      if (b.type === 'via') return `D=${p.drillDiaMil} Pad=${p.viaPadDiaMil} Clr=${p.antipadDiaMil} Stub=${p.stubLengthMil}mil`;
+      if (b.type === 'clearance') return `Antipad=${p.clearanceDiaMil}mil Gap=${p.planeGapMil}mil`;
+      if (b.type === 'connector') return `${p.pinLengthMm}mm Z=${p.matingImpedance}Ω f_res=${p.resonanceGhz}G`;
+      return `${p.lengthMm}mm ${p.topology} Er=${p.er} Z0=${p.targetZ0}Ω`;
+    }
+
+    function renderBlockInspector() {
+      const box = document.getElementById('blockInspector');
+      const blk = state.blocks.find((b) => b.id === state.selectedBlockId);
+      if (!blk) { box.innerHTML = '<div class="text-xs text-[var(--muted-foreground)]">Select a channel block above.</div>'; return; }
+
+      const isTS = blk.mode === 'touchstone' && blk.touchstone;
+      let html = `
+        <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border)]">
+          <div>
+            <div class="text-xs font-semibold">${blk.name}</div>
+            <div class="text-[11px] text-[var(--muted-foreground)]">${TYPE_META[blk.type]?.desc || 'Channel Stage'}</div>
+          </div>
+          <div class="flex rounded border border-[var(--border)] overflow-hidden text-[11px]">
+            <button id="modeParamBtn" class="px-2 py-0.5 cursor-pointer ${!isTS ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] text-[var(--muted-foreground)]'}">3D EM</button>
+            <button id="modeTSBtn" class="px-2 py-0.5 cursor-pointer ${isTS ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] text-[var(--muted-foreground)]'}">S-Param</button>
+          </div>
+        </div>
+      `;
+
+      // Touchstone Upload / Info section
+      html += `
+        <div class="space-y-1.5 bg-[var(--card)] border border-[var(--border)] rounded p-2 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <span class="font-medium">${blk.type === 'connector' ? 'Connector S-Param / 3D Model' : 'Touchstone S-Parameter Import'}</span>
+            <div class="flex gap-1">
+              <button id="btnInspUploadTS" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] cursor-pointer">Upload .s2p/.s4p</button>
+              ${blk.type === 'connector' ? `<button id="btnInspUploadOBJ" class="px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] text-[11px] cursor-pointer">Upload .obj 3D</button>` : ''}
+            </div>
+          </div>
+          ${blk.touchstone ? `
+            <div class="font-mono text-[11px] text-[var(--muted-foreground)] flex flex-wrap justify-between gap-1 pt-0.5">
+              <span>File: <strong class="text-[var(--foreground)]">${blk.touchstone.filename}</strong> (${blk.touchstone.numPorts}P, ${blk.touchstone.freqsHz.length} pts)</span>
+              <span>${(blk.touchstone.fMinHz / 1e9).toFixed(2)}–${(blk.touchstone.fMaxHz / 1e9).toFixed(1)} GHz</span>
+            </div>
+            ${blk.touchstone.numPorts === 4 ? `
+              <label class="flex items-center justify-between text-[11px] pt-1">
+                <span class="text-[var(--muted-foreground)]">4-Port Diff Mapping:</span>
+                <select id="tsPortOrder" class="bg-[var(--background)] border border-[var(--border)] rounded px-1.5 py-0.5 font-mono text-[11px]">
+                  <option value="13_24" ${blk.touchstone.diffPortOrder === '13_24' ? 'selected' : ''}>(1,3) → (2,4) Odd/Even</option>
+                  <option value="12_34" ${blk.touchstone.diffPortOrder === '12_34' ? 'selected' : ''}>(1,2) → (3,4) Adjacent</option>
+                </select>
+              </label>
+            ` : ''}
+          ` : `<div class="text-[11px] text-[var(--muted-foreground)]">No file uploaded yet — running live 3D EM parametric solver.</div>`}
+          ${blk.type === 'connector' && blk.objMesh ? `<div class="text-[11px] font-mono text-[var(--success)]">Custom 3D Mesh loaded (${blk.objMesh.verts.length} verts, ${blk.objMesh.faces.length} tris)</div>` : ''}
+        </div>
+      `;
+
+      // Parametric 3D EM Geometry Sliders
+      html += `<div class="space-y-2 text-xs ${isTS ? 'opacity-60' : ''}">`;
+      if (blk.type === 'pad') {
+        html += sliderHTML('padWidthMil', 'Pad Width (mil)', blk.params.padWidthMil, 6, 32, 0.5);
+        html += sliderHTML('padLengthMil', 'Pad Length (mil)', blk.params.padLengthMil, 12, 60, 1);
+        html += sliderHTML('dielectricHMil', 'Ref Dielectric H (mil)', blk.params.dielectricHMil, 2, 14, 0.5);
+        html += sliderHTML('gndVoidPercent', 'GND Plane Clearance Void (%)', blk.params.gndVoidPercent, 0, 100, 5);
+      } else if (blk.type === 'via') {
+        const stubResGhz = blk.params.stubLengthMil > 0.5
+          ? (C0 / (4 * blk.params.stubLengthMil * 25.4e-6 * Math.sqrt(blk.params.er || 3.4)) / 1e9).toFixed(1)
+          : '>100';
+        html += `<div class="text-[11px] font-mono text-[var(--muted-foreground)] flex justify-between">
+          <span>Predicted Stub λ/4 Notch:</span><strong class="text-[var(--foreground)]">${stubResGhz} GHz</strong>
+        </div>`;
+        html += sliderHTML('drillDiaMil', 'Via Drill Diameter (mil)', blk.params.drillDiaMil, 4, 16, 0.5);
+        html += sliderHTML('viaPadDiaMil', 'Via Pad Diameter (mil)', blk.params.viaPadDiaMil, 10, 34, 1);
+        html += sliderHTML('antipadDiaMil', 'Antipad Clearance Dia (mil)', blk.params.antipadDiaMil, 20, 64, 1);
+        html += sliderHTML('stubLengthMil', 'Backdrill Stub Length (mil)', blk.params.stubLengthMil, 0, 75, 1);
+        html += sliderHTML('signalDepthMil', 'Signal Layer Depth (mil)', blk.params.signalDepthMil, 6, 60, 1);
+        html += sliderHTML('gndViaPitchMil', 'GND Stitching Via Pitch (mil)', blk.params.gndViaPitchMil, 24, 80, 2);
+      } else if (blk.type === 'clearance') {
+        html += sliderHTML('clearanceDiaMil', 'Clearance / Antipad Dia (mil)', blk.params.clearanceDiaMil, 16, 80, 1);
+        html += sliderHTML('planeGapMil', 'Ref Plane Split Gap (mil)', blk.params.planeGapMil, 4, 40, 1);
+      } else if (blk.type === 'trace') {
+        html += `
+          <div class="grid grid-cols-2 gap-2">
+            <label class="space-y-0.5">
+              <span class="text-[11px] text-[var(--muted-foreground)]">Substrate Material</span>
+              <select id="traceMaterial" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-1.5 py-1 text-xs">
+                ${Object.entries(SUBSTRATE_MATERIALS).map(([k, m]) => `<option value="${k}" ${blk.params.material === k ? 'selected' : ''}>${m.name}</option>`).join('')}
+              </select>
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[11px] text-[var(--muted-foreground)]">Layer Structure</span>
+              <select id="traceTopology" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-1.5 py-1 text-xs">
+                <option value="stripline" ${blk.params.topology === 'stripline' ? 'selected' : ''}>Stripline (Inner)</option>
+                <option value="microstrip" ${blk.params.topology === 'microstrip' ? 'selected' : ''}>Microstrip (Top)</option>
+              </select>
+            </label>
+          </div>
+        `;
+        html += sliderHTML('lengthMm', 'Trace Length (mm)', blk.params.lengthMm, 10, 350, 5);
+        html += sliderHTML('targetZ0', 'Target Impedance Z0 (Ω)', blk.params.targetZ0, 38, 65, 0.5);
+        html += sliderHTML('er', 'Dielectric Constant (Dk / Er)', blk.params.er, 2.2, 5.2, 0.02);
+        html += sliderHTML('tand', 'Loss Tangent (Df / tan δ)', blk.params.tand, 0.001, 0.025, 0.0005);
+        html += sliderHTML('roughnessUm', 'Copper Roughness Rq (µm)', blk.params.roughnessUm, 0.2, 3.0, 0.1);
+      } else if (blk.type === 'connector') {
+        html += `
+          <label class="block space-y-0.5">
+            <span class="text-[11px] text-[var(--muted-foreground)]">Connector Model Preset</span>
+            <select id="connPreset" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-1.5 py-1 text-xs">
+              ${Object.entries(CONNECTOR_PRESETS).map(([k, m]) => `<option value="${k}" ${blk.params.preset === k ? 'selected' : ''}>${m.name}</option>`).join('')}
+            </select>
+          </label>
+        `;
+        html += sliderHTML('pinLengthMm', 'Contact Pin Length (mm)', blk.params.pinLengthMm, 3, 18, 0.5);
+        html += sliderHTML('matingImpedance', 'Mating Zone Impedance (Ω)', blk.params.matingImpedance, 36, 68, 0.5);
+        html += sliderHTML('launchCapFf', 'Launch Capacitance (fF)', blk.params.launchCapFf, 30, 300, 5);
+        html += sliderHTML('matingIndNh', 'Contact Inductance (nH)', blk.params.matingIndNh, 0.1, 1.4, 0.02);
+        html += sliderHTML('resonanceGhz', 'Pin Resonance Freq (GHz)', blk.params.resonanceGhz, 12, 60, 1);
+        html += sliderHTML('insertionLossAt10G', 'IL @ 10 GHz (dB)', blk.params.insertionLossAt10G, 0.2, 2.5, 0.05);
+      }
+      html += `</div>`;
+      box.innerHTML = html;
+
+      // Bind mode buttons
+      box.querySelector('#modeParamBtn')?.addEventListener('click', () => {
+        blk.mode = 'parametric';
+        renderCascadeList(); renderBlockInspector(); runSimulation(true);
+      });
+      box.querySelector('#modeTSBtn')?.addEventListener('click', () => {
+        if (!blk.touchstone) {
+          state.pendingUploadBlockId = blk.id;
+          document.getElementById('touchstoneFileInput').value = '';
+          document.getElementById('touchstoneFileInput').click();
+        } else {
+          blk.mode = 'touchstone';
+          renderCascadeList(); renderBlockInspector(); runSimulation(true);
+        }
+      });
+      box.querySelector('#btnInspUploadTS')?.addEventListener('click', () => {
+        state.pendingUploadBlockId = blk.id;
+        document.getElementById('touchstoneFileInput').value = '';
+        document.getElementById('touchstoneFileInput').click();
+      });
+      box.querySelector('#btnInspUploadOBJ')?.addEventListener('click', () => {
+        state.pendingUploadBlockId = blk.id;
+        document.getElementById('objFileInput').value = '';
+        document.getElementById('objFileInput').click();
+      });
+      box.querySelector('#tsPortOrder')?.addEventListener('change', (e) => {
+        if (blk.touchstone?.rawText) {
+          blk.touchstone = parseTouchstone(blk.touchstone.rawText, blk.touchstone.filename, e.target.value);
+          runSimulation(true);
+        }
+      });
+      box.querySelector('#traceMaterial')?.addEventListener('change', (e) => {
+        const m = SUBSTRATE_MATERIALS[e.target.value];
+        if (m) {
+          blk.params.material = e.target.value;
+          blk.params.er = m.er; blk.params.tand = m.tand; blk.params.roughnessUm = m.roughnessUm;
+          renderBlockInspector(); renderCascadeList(); runSimulation(true);
+        }
+      });
+      box.querySelector('#traceTopology')?.addEventListener('change', (e) => {
+        blk.params.topology = e.target.value;
+        renderCascadeList(); runSimulation(true);
+      });
+      box.querySelector('#connPreset')?.addEventListener('change', (e) => {
+        const cp = CONNECTOR_PRESETS[e.target.value];
+        if (cp) {
+          blk.params = { preset: e.target.value, ...cp };
+          blk.name = cp.name;
+          renderBlockInspector(); renderCascadeList(); runSimulation(true);
+        }
+      });
+
+      box.querySelectorAll('[data-param]').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          const k = e.target.dataset.param;
+          const v = parseFloat(e.target.value);
+          blk.params[k] = v;
+          const out = box.querySelector(`[data-out="${k}"]`);
+          if (out) out.textContent = Number.isInteger(v) ? String(v) : v.toFixed(k === 'tand' ? 4 : 2);
+          if (blk.type === 'via' && k === 'stubLengthMil') {
+            renderBlockInspector(); // update predicted stub resonance readout
+          }
+          renderCascadeList();
+          runSimulation(true);
+        });
+      });
+    }
+
+    function sliderHTML(key, label, val, min, max, step) {
+      const disp = Number.isInteger(val) ? String(val) : Number(val).toFixed(key === 'tand' ? 4 : 2);
+      return `
+        <div class="space-y-0.5">
+          <div class="flex justify-between text-[11px]">
+            <span class="text-[var(--muted-foreground)]">${label}</span>
+            <span data-out="${key}" class="font-mono font-medium">${disp}</span>
+          </div>
+          <input data-param="${key}" type="range" min="${min}" max="${max}" step="${step}" value="${val}" class="w-full accent-[var(--primary)]" />
+        </div>
+      `;
+    }
+
+    function renderFFESliders() {
+      const box = document.getElementById('ffeSlidersContainer');
+      box.innerHTML = '';
+      const defs = [
+        { k: -4, label: 'Pre-4  c(-4)', kind: 'pre', idx: 0 },
+        { k: -3, label: 'Pre-3  c(-3)', kind: 'pre', idx: 1 },
+        { k: -2, label: 'Pre-2  c(-2)', kind: 'pre', idx: 2 },
+        { k: -1, label: 'Pre-1  c(-1)', kind: 'pre', idx: 3 },
+        { k: 0, label: 'MAIN   c(0)', kind: 'main', idx: 0 },
+        { k: 1, label: 'Post-1 c(+1)', kind: 'post', idx: 0 },
+        { k: 2, label: 'Post-2 c(+2)', kind: 'post', idx: 1 },
+        { k: 3, label: 'Post-3 c(+3)', kind: 'post', idx: 2 },
+        { k: 4, label: 'Post-4 c(+4)', kind: 'post', idx: 3 },
+        { k: 5, label: 'Post-5 c(+5)', kind: 'post', idx: 4 },
+        { k: 6, label: 'Post-6 c(+6)', kind: 'post', idx: 5 },
+      ];
+
+      defs.forEach((d) => {
+        const active = d.kind === 'main'
+          || (d.kind === 'pre' && Math.abs(d.k) <= state.tx.preCount)
+          || (d.kind === 'post' && d.k <= state.tx.postCount);
+        const val = d.kind === 'main' ? state.tx.mainCursor : d.kind === 'pre' ? state.tx.preCursors[d.idx] : state.tx.postCursors[d.idx];
+        const min = d.kind === 'main' ? 0.1 : -0.5;
+        const max = d.kind === 'main' ? 1.0 : 0.5;
+
+        const row = document.createElement('div');
+        row.className = `flex items-center gap-2 px-2 py-1 rounded border text-xs ${
+          d.kind === 'main' ? 'border-[var(--primary)] bg-[var(--secondary)]' : 'border-[var(--border)] bg-[var(--background)]'
+        } ${active ? '' : 'opacity-40'}`;
+
+        row.innerHTML = `
+          <span class="font-mono text-[11px] w-24 shrink-0 ${d.kind === 'main' ? 'font-bold' : ''}">${d.label}</span>
+          <input type="range" min="${min}" max="${max}" step="0.005" value="${val}" ${active ? '' : 'disabled'}
+            data-tap-kind="${d.kind}" data-tap-idx="${d.idx}" class="flex-1 accent-[var(--primary)] min-w-0" />
+          <input type="number" min="${min}" max="${max}" step="0.005" value="${val.toFixed(3)}" ${active ? '' : 'disabled'}
+            data-tap-num-kind="${d.kind}" data-tap-num-idx="${d.idx}"
+            class="w-16 bg-[var(--card)] border border-[var(--border)] rounded px-1 py-0.5 font-mono text-[11px] text-right tabular-nums" />
+        `;
+        box.appendChild(row);
+      });
+
+      const updateTap = (kind, idx, val, syncTarget) => {
+        const v = Number.isFinite(val) ? val : 0;
+        if (kind === 'main') state.tx.mainCursor = v;
+        else if (kind === 'pre') state.tx.preCursors[idx] = v;
+        else state.tx.postCursors[idx] = v;
+        if (syncTarget) syncTarget.value = syncTarget.type === 'number' ? v.toFixed(3) : v;
+        runSimulation(false);
+      };
+
+      box.querySelectorAll('[data-tap-kind]').forEach((rng) => {
+        rng.addEventListener('input', (e) => {
+          const k = e.target.dataset.tapKind, idx = parseInt(e.target.dataset.tapIdx, 10);
+          const numEl = box.querySelector(`[data-tap-num-kind="${k}"][data-tap-num-idx="${idx}"]`);
+          updateTap(k, idx, parseFloat(e.target.value), numEl);
+        });
+      });
+      box.querySelectorAll('[data-tap-num-kind]').forEach((num) => {
+        num.addEventListener('change', (e) => {
+          const k = e.target.dataset.tapNumKind, idx = parseInt(e.target.dataset.tapNumIdx, 10);
+          const rngEl = box.querySelector(`[data-tap-kind="${k}"][data-tap-idx="${idx}"]`);
+          updateTap(k, idx, parseFloat(e.target.value), rngEl);
+        });
+      });
+    }
+
+    function renderTapStemChart() {
+      const cvs = document.getElementById('tapStemCanvas');
+      const td = state.sim.td;
+      if (!cvs || !td) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = cvs.clientWidth || 300, h = cvs.clientHeight || 86;
+      if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+        cvs.width = Math.round(w * dpr); cvs.height = Math.round(h * dpr);
+      }
+      const ctx = cvs.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const th = getThemeColors();
+      ctx.fillStyle = th.card;
+      ctx.fillRect(0, 0, w, h);
+
+      const padL = 14, padR = 14, padT = 12, padB = 18;
+      const plotW = w - padL - padR, plotH = h - padT - padB;
+      const yZero = padT + plotH * 0.65;
+
+      ctx.strokeStyle = th.border;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, yZero); ctx.lineTo(w - padR, yZero); ctx.stroke();
+
+      const taps = td.taps;
+      const stepX = plotW / taps.length;
+      taps.forEach((t, i) => {
+        const cx = padL + (i + 0.5) * stepX;
+        const barH = (t.w / 1.0) * (plotH * 0.62);
+        ctx.strokeStyle = t.k === 0 ? th.primary : t.k < 0 ? th.chart3 : th.chart2;
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(cx, yZero); ctx.lineTo(cx, yZero - barH); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, yZero - barH, 3.2, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = th.muted;
+        ctx.font = '10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(t.k === 0 ? '0' : (t.k > 0 ? `+${t.k}` : `${t.k}`), cx, h - 4);
+      });
+    }
+
+    // =========================================================================
+    // 6. CUSTOM 3D HFSS-STYLE CAD & ANIMATED EM FIELD RENDERER
+    // =========================================================================
+    function project3D(x, y, z, cam, w, h) {
+      const { yaw, pitch, dist, panX, panY } = cam;
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const tx = x - panX, ty = y - panY, tz = z;
+      // Rotate around Y (vertical = z? Let's make Z vertical like HFSS!)
+      // HFSS coordinates: X = along channel, Y = width, Z = stackup height
+      const rx = tx * cy - ty * sy;
+      const ry = tx * sy + ty * cy;
+      const rz = tz;
+      const py = ry * cp - rz * sp;
+      const pz = ry * sp + rz * cp;
+      const depth = dist - py;
+      if (depth < 0.3) return null;
+      const fov = Math.min(w, h) * 1.15;
+      return {
+        sx: w * 0.5 + (rx * fov) / depth,
+        sy: h * 0.52 - (pz * fov) / depth,
+        depth,
+      };
+    }
+
+    function emColorMap(v) {
+      // HFSS-style scientific jet/viridis colormap [0..1]
+      const t = Math.max(0, Math.min(1, v));
+      let r, g, b;
+      if (t < 0.25) { const u = t / 0.25; r = 29; g = Math.round(78 + u * 104); b = Math.round(216 - u * 4); }
+      else if (t < 0.5) { const u = (t - 0.25) / 0.25; r = Math.round(29 + u * 5); g = Math.round(182 + u * 15); b = Math.round(212 - u * 118); }
+      else if (t < 0.75) { const u = (t - 0.5) / 0.25; r = Math.round(34 + u * 200); g = Math.round(197 - u * 18); b = Math.round(94 - u * 86); }
+      else { const u = (t - 0.75) / 0.25; r = Math.round(234 + u * 15); g = Math.round(179 - u * 115); b = Math.round(8 + u * 42); }
+      return `rgb(${r},${g},${b})`;
+    }
+
+    function shadeHex(rgbArr, normal, alpha = 1) {
+      const light = [0.42, -0.52, 0.74];
+      const dot = Math.max(0, normal[0] * light[0] + normal[1] * light[1] + normal[2] * light[2]);
+      const lum = 0.44 + 0.56 * dot;
+      return `rgba(${Math.min(255, Math.round(rgbArr[0] * lum))},${Math.min(255, Math.round(rgbArr[1] * lum))},${Math.min(255, Math.round(rgbArr[2] * lum))},${alpha})`;
+    }
+
+    function render3DViewport() {
+      const cvs = document.getElementById('canvas3D');
+      if (!cvs) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = cvs.clientWidth || 640, h = cvs.clientHeight || 330;
+      if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+        cvs.width = Math.round(w * dpr); cvs.height = Math.round(h * dpr);
+      }
+      const ctx = cvs.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const th = getThemeColors();
+
+      // Background subtle CAD gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+      bgGrad.addColorStop(0, th.viewportBgTop);
+      bgGrad.addColorStop(1, th.viewportBgBot);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const cam = state.view3d;
+      const zS = cam.zScale;
+      const polys = []; // { pts2d, depth, fill, stroke, lineWidth, mesh }
+
+      const pushQuad = (p0, p1, p2, p3, rgb, alpha = 1, stroke = null, lw = 0.7, isMesh = false) => {
+        const pr0 = project3D(p0[0], p0[1], p0[2], cam, w, h);
+        const pr1 = project3D(p1[0], p1[1], p1[2], cam, w, h);
+        const pr2 = project3D(p2[0], p2[1], p2[2], cam, w, h);
+        const pr3 = project3D(p3[0], p3[1], p3[2], cam, w, h);
+        if (!pr0 || !pr1 || !pr2 || !pr3) return;
+        // Normal from p0,p1,p2
+        const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+        const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+        polys.push({
+          pts: [pr0, pr1, pr2, pr3],
+          depth: (pr0.depth + pr1.depth + pr2.depth + pr3.depth) * 0.25,
+          fill: rgb ? shadeHex(rgb, [nx, ny, nz], alpha) : null,
+          stroke, lw, isMesh,
+        });
+      };
+
+      const pushBox = (x0, x1, y0, y1, z0, z1, rgb, alpha = 1, edgeStroke = null) => {
+        // Top (+Z), Bottom (-Z), Front (-Y), Back (+Y), Left (-X), Right (+X)
+        pushQuad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], rgb, alpha, edgeStroke, 0.7, true);
+        pushQuad([x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0], rgb, alpha, edgeStroke, 0.5, false);
+        pushQuad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], rgb, alpha, edgeStroke, 0.6, true);
+        pushQuad([x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], rgb, alpha, edgeStroke, 0.6, false);
+        pushQuad([x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], rgb, alpha, edgeStroke, 0.6, false);
+        pushQuad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], rgb, alpha, edgeStroke, 0.6, false);
+      };
+
+      const pushCylinder = (cx, cy, zBot, zTop, rad, rgb, segs = 12, alpha = 1) => {
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+          const x0 = cx + rad * Math.cos(a0), y0 = cy + rad * Math.sin(a0);
+          const x1 = cx + rad * Math.cos(a1), y1 = cy + rad * Math.sin(a1);
+          pushQuad([x0, y0, zBot], [x1, y1, zBot], [x1, y1, zTop], [x0, y0, zTop], rgb, alpha, null, 0.4, true);
+        }
+        // Top cap ring
+        const ptsTop = [];
+        let dSum = 0, ok = true;
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const p = project3D(cx + rad * Math.cos(a), cy + rad * Math.sin(a), zTop, cam, w, h);
+          if (!p) { ok = false; break; }
+          ptsTop.push(p); dSum += p.depth;
+        }
+        if (ok) polys.push({ pts: ptsTop, depth: dSum / segs, fill: shadeHex(rgb, [0, 0, 1], alpha), stroke: 'rgba(0,0,0,0.2)', lw: 0.5 });
+      };
+
+      const pushRing = (cx, cy, z, rIn, rOut, rgb, segs = 16, alpha = 0.9) => {
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2;
+          pushQuad(
+            [cx + rIn * Math.cos(a0), cy + rIn * Math.sin(a0), z],
+            [cx + rOut * Math.cos(a0), cy + rOut * Math.sin(a0), z],
+            [cx + rOut * Math.cos(a1), cy + rOut * Math.sin(a1), z],
+            [cx + rIn * Math.cos(a1), cy + rIn * Math.sin(a1), z],
+            rgb, alpha, null, 0.4
+          );
+        }
+      };
+
+      // Extract active parameters for accurate 3D representation
+      const txPad = state.blocks.find((b) => b.type === 'pad') || { params: { padWidthMil: 14, padLengthMil: 32, gndVoidPercent: 40 } };
+      const txVia = state.blocks.find((b) => b.type === 'via') || { params: { drillDiaMil: 8, viaPadDiaMil: 18, antipadDiaMil: 38, stubLengthMil: 12, signalDepthMil: 22 } };
+      const rxVia = [...state.blocks].reverse().find((b) => b.type === 'via') || txVia;
+      const mainTrace = state.blocks.find((b) => b.type === 'trace') || { params: { lengthMm: 160, er: 3.4, topology: 'stripline' } };
+      const connBlk = state.blocks.find((b) => b.type === 'connector');
+
+      // Reference floor grid (HFSS workspace grid)
+      const zFloor = -1.65 * zS;
+      ctx.strokeStyle = th.gridLine;
+      ctx.lineWidth = 1;
+      for (let gx = -9; gx <= 9; gx += 1.5) {
+        const a = project3D(gx, -4.5, zFloor, cam, w, h);
+        const b = project3D(gx, 4.5, zFloor, cam, w, h);
+        if (a && b) { ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke(); }
+      }
+      for (let gy = -4.5; gy <= 4.5; gy += 1.5) {
+        const a = project3D(-9, gy, zFloor, cam, w, h);
+        const b = project3D(9, gy, zFloor, cam, w, h);
+        if (a && b) { ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke(); }
+      }
+
+      // 3D Stackup Z-levels
+      const zTop = 0.85 * zS;
+      const zGnd1 = 0.35 * zS;
+      const zSig = mainTrace.params.topology === 'microstrip' ? zTop + 0.04 : -0.15 * zS;
+      const zGnd2 = -0.65 * zS;
+      const zBot = -1.15 * zS;
+
+      const copperRGB = [217, 134, 62];
+      const copperHiRGB = [245, 172, 88];
+      const goldRGB = [234, 190, 72];
+      const gndPlaneRGB = [96, 128, 148];
+      const pcbRGB = mainTrace.params.material === 'fr4' ? [45, 110, 72] : mainTrace.params.material === 'rogers4350b' ? [120, 96, 74] : [38, 92, 114];
+      const connBodyRGB = [56, 68, 86];
+
+      // 1. Translucent PCB Dielectric Substrate slab (Left Board & Right Board if Connector enabled)
+      if (cam.dielectricOpacity > 0.01) {
+        pushBox(-7.8, 0.3, -2.6, 2.6, zBot, zTop, pcbRGB, cam.dielectricOpacity, 'rgba(148,163,184,0.28)');
+        pushBox(1.5, 7.8, -2.6, 2.6, zBot, zTop, pcbRGB, cam.dielectricOpacity, 'rgba(148,163,184,0.28)');
+      }
+
+      // 2. Internal Reference Ground Planes + Visible Antipad Clearance Rings
+      if (cam.showPlanes) {
+        pushBox(-7.75, 0.25, -2.55, 2.55, zGnd1 - 0.02, zGnd1 + 0.02, gndPlaneRGB, 0.22, 'rgba(148,163,184,0.25)');
+        pushBox(-7.75, 0.25, -2.55, 2.55, zGnd2 - 0.02, zGnd2 + 0.02, gndPlaneRGB, 0.22, 'rgba(148,163,184,0.25)');
+        pushBox(1.55, 7.75, -2.55, 2.55, zGnd1 - 0.02, zGnd1 + 0.02, gndPlaneRGB, 0.22, 'rgba(148,163,184,0.25)');
+        pushBox(1.55, 7.75, -2.55, 2.55, zGnd2 - 0.02, zGnd2 + 0.02, gndPlaneRGB, 0.22, 'rgba(148,163,184,0.25)');
+      }
+
+      // Differential pair Y offsets
+      const pairY = [-0.42, 0.42];
+      const selId = state.selectedBlockId;
+
+      // 3. TX Launch Pads (Left x = -7.2 .. -6.2)
+      const padW = Math.max(0.16, Math.min(0.42, (txPad.params.padWidthMil || 14) * 0.018));
+      const padL = Math.max(0.5, Math.min(1.25, (txPad.params.padLengthMil || 32) * 0.028));
+      const isTxPadSel = selId === 'tx_pad';
+      pairY.forEach((py) => {
+        pushBox(-7.3, -7.3 + padL, py - padW * 0.5, py + padW * 0.5, zTop, zTop + 0.08, isTxPadSel ? copperHiRGB : goldRGB, 1, 'rgba(0,0,0,0.25)');
+        // Ground void cutout indicator under pad
+        if (cam.showPlanes && (txPad.params.gndVoidPercent || 0) > 5) {
+          const vf = (txPad.params.gndVoidPercent / 100) * 0.35;
+          pushBox(-7.25, -7.3 + padL - 0.05, py - padW * 0.65 - vf, py + padW * 0.65 + vf, zGnd1 + 0.025, zGnd1 + 0.035, [245, 158, 11], 0.55);
+        }
+        // Short feed trace to TX via
+        pushBox(-7.3 + padL, -5.0, py - 0.09, py + 0.09, zTop, zTop + 0.05, copperRGB, 1);
+      });
+
+      // 4. TX Via + Via Pad + Antipad Clearance + Backdrill Stub (x = -5.0)
+      const drawViaPair = (vx, viaBlk, isSel) => {
+        const vp = viaBlk.params;
+        const rDrill = Math.max(0.08, Math.min(0.22, (vp.drillDiaMil || 8) * 0.015));
+        const rPad = Math.max(rDrill + 0.06, Math.min(0.36, (vp.viaPadDiaMil || 18) * 0.014));
+        const rAnti = Math.max(rPad + 0.08, Math.min(0.62, (vp.antipadDiaMil || 38) * 0.013));
+        const stubFrac = Math.min(1.0, (vp.stubLengthMil || 0) / 60);
+        const zStubEnd = zSig - stubFrac * (zSig - zBot + 0.08);
+        // Check if stub is resonating near current emFreqGHz
+        const fResStub = vp.stubLengthMil > 1 ? C0 / (4 * vp.stubLengthMil * 25.4e-6 * Math.sqrt(vp.er || 3.4)) / 1e9 : 999;
+        const stubHot = Math.abs(cam.emFreqGHz - fResStub) < 3.5;
+
+        pairY.forEach((py) => {
+          // Signal barrel from Top down to Signal layer
+          pushCylinder(vx, py, zSig, zTop + 0.04, rDrill, isSel ? copperHiRGB : copperRGB, 12, 1);
+          // Backdrill / Remaining Stub below Signal layer
+          if (stubFrac > 0.03) {
+            const stubCol = stubHot && cam.showEField ? [239, 68, 68] : [180, 95, 58];
+            pushCylinder(vx, py, zStubEnd, zSig, rDrill * 0.96, stubCol, 12, 1);
+          }
+          // Top & Signal Via Capture Pads
+          pushRing(vx, py, zTop + 0.05, rDrill, rPad, isSel ? copperHiRGB : goldRGB, 16, 1);
+          pushRing(vx, py, zSig + 0.03, rDrill, rPad, isSel ? copperHiRGB : copperRGB, 16, 1);
+          // Antipad Clearance Cutout highlight rings in GND1 and GND2
+          if (cam.showPlanes) {
+            pushRing(vx, py, zGnd1 + 0.03, rPad * 1.05, rAnti, [56, 189, 248], 18, 0.72);
+            pushRing(vx, py, zGnd2 + 0.03, rPad * 1.05, rAnti, [56, 189, 248], 18, 0.55);
+          }
+        });
+        // Ground stitching return vias on flanks
+        [-1.35, 1.35].forEach((gy) => {
+          pushCylinder(vx, gy, zBot, zTop + 0.02, 0.11, [148, 163, 184], 10, 0.85);
+        });
+      };
+
+      drawViaPair(-5.0, txVia, selId === txVia.id);
+
+      // 5. Main Differential Trace Segment (x = -5.0 to x = 0.2)
+      const isTrc1Sel = selId === 'trace1';
+      pairY.forEach((py) => {
+        pushBox(-5.0, 0.25, py - 0.10, py + 0.10, zSig, zSig + 0.05, isTrc1Sel ? copperHiRGB : copperRGB, 1);
+        // Launch transition up to connector pad
+        pushCylinder(0.2, py, zSig, zTop + 0.04, 0.09, copperRGB, 10, 1);
+      });
+
+      // 6. High-Speed Connector 3D Model (x = 0.05 .. 1.75)
+      if (!connBlk || connBlk.enabled) {
+        const isConnSel = connBlk && selId === connBlk.id;
+        if (connBlk && connBlk.objMesh) {
+          // Render user-uploaded custom 3D OBJ connector mesh!
+          const { verts, faces } = connBlk.objMesh;
+          const cx = 0.9, cy = 0, cz = zTop + 0.65, sc = 2.0;
+          for (const [i0, i1, i2] of faces) {
+            const a = verts[i0], b = verts[i1], c = verts[i2];
+            const p0 = [cx + a[0] * sc, cy + a[1] * sc, cz + a[2] * sc];
+            const p1 = [cx + b[0] * sc, cy + b[1] * sc, cz + b[2] * sc];
+            const p2 = [cx + c[0] * sc, cy + c[1] * sc, cz + c[2] * sc];
+            pushQuad(p0, p1, p2, p2, isConnSel ? [96, 165, 250] : [110, 130, 160], 0.92, 'rgba(15,23,42,0.2)', 0.5, true);
+          }
+        } else {
+          // Detailed 3D High-Speed Differential Connector Assembly (Housing + Shield + Gold Contacts)
+          pushBox(0.05, 1.75, -1.65, 1.65, zTop + 0.04, zTop + 1.25 * zS, isConnSel ? [74, 105, 148] : connBodyRGB, 0.78, 'rgba(148,163,184,0.45)');
+          // Metal EMI shield top hood
+          pushBox(0.15, 1.65, -1.55, 1.55, zTop + 1.25 * zS, zTop + 1.42 * zS, [160, 174, 192], 0.9, 'rgba(15,23,42,0.35)');
+          // Internal Gold Differential Mating Pins
+          pairY.forEach((py) => {
+            pushBox(0.12, 1.68, py - 0.11, py + 0.11, zTop + 0.12, zTop + 0.42 * zS, goldRGB, 1, 'rgba(0,0,0,0.2)');
+            // Ground shield blades flanking signal pins
+            pushBox(0.20, 1.60, py - 0.52, py - 0.44, zTop + 0.1, zTop + 0.75 * zS, [180, 190, 204], 0.85);
+          });
+        }
+      }
+
+      // 7. RX Trace + RX Via + RX Pad (x = 1.6 .. 7.3)
+      const isTrc2Sel = selId === 'trace2';
+      pairY.forEach((py) => {
+        pushCylinder(1.6, py, zSig, zTop + 0.04, 0.09, copperRGB, 10, 1);
+        pushBox(1.6, 5.0, py - 0.10, py + 0.10, zSig, zSig + 0.05, isTrc2Sel ? copperHiRGB : copperRGB, 1);
+      });
+      drawViaPair(5.0, rxVia, selId === rxVia.id && rxVia.id !== txVia.id);
+      pairY.forEach((py) => {
+        pushBox(5.0, 6.4, py - 0.09, py + 0.09, zTop, zTop + 0.05, copperRGB, 1);
+        pushBox(6.4, 7.3, py - padW * 0.5, py + padW * 0.5, zTop, zTop + 0.08, selId === 'rx_pad' ? copperHiRGB : goldRGB, 1, 'rgba(0,0,0,0.25)');
+      });
+
+      // 8. Animated 3D Electromagnetic E-Field Wave Propagation Overlay!
+      if (cam.showEField && state.sim.freq) {
+        const fSim = state.sim.freq;
+        const fIdx = Math.min(fSim.nFreq, Math.round((cam.emFreqGHz * 1e9) / fSim.df));
+        const s21Mag = cAbs(fSim.sTotal[fIdx].s21);
+        const s11Mag = cAbs(fSim.sTotal[fIdx].s11);
+        const erEff = mainTrace.params.er || 3.4;
+        const kWave = 0.26 * cam.emFreqGHz * Math.sqrt(erEff) * 0.35; // visual wavenumber along channel
+
+        const nSeg = 52;
+        for (let i = 0; i < nSeg; i++) {
+          const u0 = i / nSeg, u1 = (i + 1) / nSeg;
+          const x0 = -7.0 + u0 * 14.0, x1 = -7.0 + u1 * 14.0;
+          const xm = 0.5 * (x0 + x1);
+          // Determine signal height along path (Top at pads, inner zSig on trace, elevated in connector)
+          const zAt = (x) => {
+            if (x < -5.0 || x > 5.0) return zTop + 0.12;
+            if (x > 0.1 && x < 1.7) return zTop + 0.35 * zS;
+            return zSig + 0.09;
+          };
+          const z0 = zAt(x0), z1 = zAt(x1);
+          // Progressive attenuation from TX (1.0) to RX (s21Mag) + standing wave ripple from |S11|
+          const atten = 1 - u0 * (1 - Math.max(0.12, s21Mag));
+          const fwd = Math.cos(kWave * (xm + 7.0) - cam.phase);
+          const ref = s11Mag * Math.cos(-kWave * (xm + 7.0) - cam.phase);
+          const eMag = Math.min(1, Math.abs(atten * fwd + 0.65 * ref));
+          const col = emColorMap(eMag);
+          const hField = (0.12 + 0.52 * eMag) * zS;
+          // Push luminous field ribbon between differential pair
+          const prA = project3D(x0, -0.42, z0, cam, w, h);
+          const prB = project3D(x1, -0.42, z1, cam, w, h);
+          const prC = project3D(x1, 0.42, z1 + hField * 0.45, cam, w, h);
+          const prD = project3D(x0, 0.42, z0 + hField * 0.45, cam, w, h);
+          if (prA && prB && prC && prD) {
+            polys.push({
+              pts: [prA, prB, prC, prD],
+              depth: (prA.depth + prB.depth + prC.depth + prD.depth) * 0.25 - 0.15,
+              fill: col.replace('rgb(', 'rgba(').replace(')', ',0.72)'),
+              stroke: null, lw: 0,
+            });
+          }
+        }
+      }
+
+      // Painter's algorithm sort (back to front)
+      polys.sort((a, b) => b.depth - a.depth);
+      for (const poly of polys) {
+        ctx.beginPath();
+        ctx.moveTo(poly.pts[0].sx, poly.pts[0].sy);
+        for (let i = 1; i < poly.pts.length; i++) ctx.lineTo(poly.pts[i].sx, poly.pts[i].sy);
+        ctx.closePath();
+        if (poly.fill) { ctx.fillStyle = poly.fill; ctx.fill(); }
+        if (poly.stroke) { ctx.strokeStyle = poly.stroke; ctx.lineWidth = poly.lw; ctx.stroke(); }
+        // Optional FEM Tetrahedral Surface Mesh wireframe overlay
+        if (cam.showMesh && poly.isMesh && poly.pts.length === 4) {
+          ctx.strokeStyle = th.isLight ? 'rgba(15,23,42,0.28)' : 'rgba(56,189,248,0.34)';
+          ctx.lineWidth = 0.6;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(poly.pts[0].sx, poly.pts[0].sy);
+          ctx.lineTo(poly.pts[2].sx, poly.pts[2].sy);
+          ctx.stroke();
+        }
+      }
+
+      // 3D Feature Callout Labels
+      if (cam.showLabels) {
+        const labels = [
+          { text: 'TX Pad', pos: [-6.9, 0, zTop + 0.5] },
+          { text: 'TX Via / Antipad', pos: [-5.0, 0, zTop + 0.65] },
+          { text: 'PCB Trace', pos: [-2.4, 0, zSig + 0.45] },
+          { text: connBlk?.touchstone ? `Connector (${connBlk.touchstone.numPorts}P S-Par)` : 'HS Connector', pos: [0.9, 0, zTop + 1.65 * zS] },
+          { text: 'RX Via / Clr', pos: [5.0, 0, zTop + 0.65] },
+          { text: 'RX Pad', pos: [6.8, 0, zTop + 0.5] },
+        ];
+        ctx.font = '11px monospace';
+        labels.forEach((lb) => {
+          const p = project3D(lb.pos[0], lb.pos[1], lb.pos[2], cam, w, h);
+          if (!p) return;
+          const tw = ctx.measureText(lb.text).width + 8;
+          ctx.fillStyle = th.isLight ? 'rgba(255,255,255,0.86)' : 'rgba(15,23,42,0.82)';
+          ctx.strokeStyle = th.border;
+          ctx.lineWidth = 1;
+          ctx.fillRect(p.sx - tw / 2, p.sy - 10, tw, 16);
+          ctx.strokeRect(p.sx - tw / 2, p.sy - 10, tw, 16);
+          ctx.fillStyle = th.fg;
+          ctx.textAlign = 'center';
+          ctx.fillText(lb.text, p.sx, p.sy + 2);
+        });
+      }
+
+      // Corner XYZ Orientation Gizmo
+      const gx = 36, gy = h - 42, gLen = 22;
+      const drawAxis = (vx, vy, vz, col, name) => {
+        const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+        const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+        const rx = vx * cy - vy * sy, ry = vx * sy + vy * cy;
+        const pz = ry * sp + vz * cp;
+        ctx.strokeStyle = col; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + rx * gLen, gy - pz * gLen); ctx.stroke();
+        ctx.fillStyle = col; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(name, gx + rx * (gLen + 9), gy - pz * (gLen + 9) + 3);
+      };
+      drawAxis(1, 0, 0, '#ef4444', 'X');
+      drawAxis(0, 1, 0, '#22c55e', 'Y');
+      drawAxis(0, 0, 1, '#3b82f6', 'Z');
+    }
+
+    // =========================================================================
+    // 7. SCIENTIFIC PLOTTER (IMPULSE/PULSE RESPONSE, S-PARAMS, TDR, EYE)
+    // =========================================================================
+    let lastPlotMeta = null;
+
+    function renderPlotControls() {
+      const box = document.getElementById('plotControls');
+      const tab = state.ui.plotTab;
+      if (tab === 'impulse') {
+        box.innerHTML = `
+          <div class="flex rounded border border-[var(--border)] overflow-hidden text-xs">
+            <button data-imp-mode="both" class="px-2 py-0.5 cursor-pointer ${state.ui.impulseMode === 'both' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--background)]'}">h(t) + p(t)</button>
+            <button data-imp-mode="impulse" class="px-2 py-0.5 cursor-pointer ${state.ui.impulseMode === 'impulse' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--background)]'}">Impulse h(t)</button>
+            <button data-imp-mode="pulse" class="px-2 py-0.5 cursor-pointer ${state.ui.impulseMode === 'pulse' ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--background)]'}">Pulse p(t) + Cursors</button>
+          </div>
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input id="chkImpZoom" type="checkbox" ${state.ui.impulseZoom ? 'checked' : ''} class="accent-[var(--primary)]" />
+            <span>Zoom Peak</span>
+          </label>
+        `;
+        box.querySelectorAll('[data-imp-mode]').forEach((b) => b.addEventListener('click', () => {
+          state.ui.impulseMode = b.dataset.impMode;
+          renderPlotControls(); renderPlot();
+        }));
+        box.querySelector('#chkImpZoom')?.addEventListener('change', (e) => {
+          state.ui.impulseZoom = e.target.checked; renderPlot();
+        });
+      } else if (tab === 'sparams') {
+        box.innerHTML = `
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chkShowSelS21" type="checkbox" ${state.ui.showSelectedBlockS21 ? 'checked' : ''} class="accent-[var(--primary)]" />
+            <span>Overlay Selected Feature S21</span>
+          </label>
+        `;
+        box.querySelector('#chkShowSelS21')?.addEventListener('change', (e) => {
+          state.ui.showSelectedBlockS21 = e.target.checked; renderPlot();
+        });
+      } else {
+        box.innerHTML = '';
+      }
+    }
+
+    function renderPlot() {
+      const cvs = document.getElementById('plotCanvas');
+      const fSim = state.sim.freq, td = state.sim.td;
+      if (!cvs || !fSim || !td) return;
+      const dpr = window.devicePixelRatio || 1;
+      const w = cvs.clientWidth || 640, h = cvs.clientHeight || 290;
+      if (cvs.width !== Math.round(w * dpr) || cvs.height !== Math.round(h * dpr)) {
+        cvs.width = Math.round(w * dpr); cvs.height = Math.round(h * dpr);
+      }
+      const ctx = cvs.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const th = getThemeColors();
+      ctx.fillStyle = th.bg;
+      ctx.fillRect(0, 0, w, h);
+
+      const tab = state.ui.plotTab;
+      if (tab === 'impulse') drawImpulsePlot(ctx, w, h, th, td);
+      else if (tab === 'sparams') drawSParamsPlot(ctx, w, h, th, fSim, td);
+      else if (tab === 'tdr') drawTDRPlot(ctx, w, h, th, td);
+      else drawEyePlot(ctx, w, h, th, td);
+    }
+
+    function drawAxes(ctx, w, h, th, pad, xMin, xMax, yMin, yMax, xLabel, yLabel, xFmt, yFmt) {
+      const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const toX = (x) => pad.l + ((x - xMin) / Math.max(1e-9, xMax - xMin)) * pw;
+      const toY = (y) => pad.t + ph - ((y - yMin) / Math.max(1e-9, yMax - yMin)) * ph;
+
+      ctx.strokeStyle = th.gridLine;
+      ctx.lineWidth = 1;
+      ctx.font = '11px monospace';
+      ctx.fillStyle = th.muted;
+
+      const nx = 6, ny = 5;
+      for (let i = 0; i <= nx; i++) {
+        const xv = xMin + (i / nx) * (xMax - xMin);
+        const px = toX(xv);
+        ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, pad.t + ph); ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillText(xFmt(xv), px, h - pad.b + 14);
+      }
+      for (let j = 0; j <= ny; j++) {
+        const yv = yMin + (j / ny) * (yMax - yMin);
+        const py = toY(yv);
+        ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(pad.l + pw, py); ctx.stroke();
+        ctx.textAlign = 'right';
+        ctx.fillText(yFmt(yv), pad.l - 6, py + 4);
+      }
+      ctx.strokeStyle = th.border;
+      ctx.strokeRect(pad.l, pad.t, pw, ph);
+
+      ctx.fillStyle = th.muted;
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(xLabel, pad.l + pw * 0.5, h - 4);
+      ctx.save();
+      ctx.translate(13, pad.t + ph * 0.5);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(yLabel, 0, 0);
+      ctx.restore();
+
+      return { toX, toY, pw, ph };
+    }
+
+    function drawLegend(ctx, pad, items, th) {
+      let x = pad.l + 8, y = pad.t + 12;
+      ctx.font = '11px monospace';
+      items.forEach((it) => {
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = it.dash ? 1.5 : 2.2;
+        ctx.setLineDash(it.dash || []);
+        ctx.beginPath(); ctx.moveTo(x, y - 3); ctx.lineTo(x + 16, y - 3); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = th.fg;
+        ctx.textAlign = 'left';
+        ctx.fillText(it.label, x + 20, y);
+        x += ctx.measureText(it.label).width + 32;
+      });
+    }
+
+    function drawImpulsePlot(ctx, w, h, th, td) {
+      const mode = state.ui.impulseMode;
+      const pad = { l: 54, r: 18, t: 22, b: 32 };
+      const tCenter = mode === 'impulse' ? td.hPeakTimePs : td.peakRawTimePs;
+      const spanUI = state.ui.impulseZoom ? 14 : 36;
+      const tMin = Math.max(0, tCenter - spanUI * 0.42 * td.uiPs);
+      const tMax = Math.min(td.nFFT * 0.62 * td.dtPs, tCenter + spanUI * 0.72 * td.uiPs);
+
+      const iStart = Math.max(0, Math.floor(tMin / td.dtPs));
+      const iEnd = Math.min(td.nFFT - 1, Math.ceil(tMax / td.dtPs));
+
+      // Compute normalized or physical Y range
+      const showImp = mode === 'impulse' || mode === 'both';
+      const showPulse = mode === 'pulse' || mode === 'both';
+      let yMin = -0.2, yMax = 1.0;
+
+      if (mode === 'impulse') {
+        let lo = 0, hi = 0;
+        for (let i = iStart; i <= iEnd; i++) {
+          lo = Math.min(lo, td.hRawPerNs[i], td.hEqPerNs[i]);
+          hi = Math.max(hi, td.hRawPerNs[i], td.hEqPerNs[i]);
+        }
+        const m = Math.max(1, hi - lo) * 0.12;
+        yMin = lo - m; yMax = hi + m;
+      } else {
+        let lo = -0.15, hi = 0.85;
+        for (let i = iStart; i <= iEnd; i++) {
+          lo = Math.min(lo, td.pRaw[i], td.pEq[i]);
+          hi = Math.max(hi, td.pRaw[i], td.pEq[i]);
+        }
+        yMin = lo - 0.08; yMax = hi + 0.12;
+      }
+
+      const yLabel = mode === 'impulse' ? 'Impulse h(t) [1/ns]' : mode === 'pulse' ? 'Pulse Response p(t) [V/V]' : 'p(t) [V/V] & Norm h(t)';
+      const { toX, toY } = drawAxes(ctx, w, h, th, pad, tMin, tMax, yMin, yMax, 'Time (ps)', yLabel, (v) => v.toFixed(0), (v) => v.toFixed(2));
+
+      // Zero line
+      ctx.strokeStyle = th.border; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(pad.l, toY(0)); ctx.lineTo(w - pad.r, toY(0)); ctx.stroke();
+
+      const plotCurve = (arr, color, scale = 1, dash = [], lw = 1.8) => {
+        ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(dash);
+        ctx.beginPath();
+        for (let i = iStart; i <= iEnd; i++) {
+          const px = toX(i * td.dtPs), py = toY(arr[i] * scale);
+          if (i === iStart) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+      };
+
+      const legend = [];
+      if (showImp) {
+        const hScale = mode === 'both' ? (yMax * 0.85) / Math.max(1e-6, td.hPeakVal) : 1;
+        plotCurve(td.hRawPerNs, th.chart5, hScale, [4, 3], 1.5);
+        plotCurve(td.hEqPerNs, th.chart3, hScale, [], 1.7);
+        legend.push({ label: mode === 'both' ? 'h_raw(t) norm' : 'h_raw(t)', color: th.chart5, dash: [4, 3] });
+        legend.push({ label: mode === 'both' ? 'h_eq(t) norm' : 'h_eq(t)', color: th.chart3 });
+      }
+      if (showPulse) {
+        plotCurve(td.pRaw, th.muted, 1, [4, 3], 1.5);
+        plotCurve(td.pEq, th.chart1, 1, [], 2.2);
+        legend.push({ label: 'p_raw(t)', color: th.muted, dash: [4, 3] });
+        legend.push({ label: 'p_eq(t) [TX FFE]', color: th.chart1 });
+
+        // Draw explicit UI cursor markers (-4..+6) on Equalized Pulse Response
+        td.cursorSamplesEq.forEach((cs) => {
+          if (cs.tPs < tMin || cs.tPs > tMax) return;
+          const cx = toX(cs.tPs), cy = toY(cs.val), cy0 = toY(0);
+          ctx.strokeStyle = cs.k === 0 ? th.chart2 : cs.k < 0 ? th.chart3 : th.chart4;
+          ctx.lineWidth = cs.k === 0 ? 1.8 : 1.1;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath(); ctx.moveTo(cx, cy0); ctx.lineTo(cx, cy); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = ctx.strokeStyle;
+          ctx.beginPath(); ctx.arc(cx, cy, cs.k === 0 ? 4.2 : 3.0, 0, Math.PI * 2); ctx.fill();
+          ctx.font = '10px monospace';
+          ctx.textAlign = 'center';
+          const lbl = cs.k === 0 ? 'M' : (cs.k > 0 ? `+${cs.k}` : `${cs.k}`);
+          ctx.fillText(lbl, cx, cy < cy0 ? cy - 6 : cy + 12);
+        });
+      }
+      drawLegend(ctx, pad, legend, th);
+
+      lastPlotMeta = { tab: 'impulse', pad, xMin: tMin, xMax: tMax, mode };
+
+      // Below-plot 11-Cursor ISI Breakdown Table
+      const footer = document.getElementById('plotFooter');
+      footer.innerHTML = `
+        <table class="w-full text-xs font-mono border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="text-left py-1 px-1.5">Cursor UI</th>
+              ${td.cursorSamplesEq.map((c) => `<th class="text-right py-1 px-1 ${c.k === 0 ? 'text-[var(--primary)] font-bold' : ''}">${c.k === 0 ? 'Main' : (c.k > 0 ? `+${c.k}` : c.k)}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-b border-[var(--border)]">
+              <td class="py-1 px-1.5 text-[var(--muted-foreground)]">TX FFE Tap</td>
+              ${td.taps.map((t) => `<td class="text-right py-1 px-1 tabular-nums">${t.w.toFixed(3)}</td>`).join('')}
+            </tr>
+            <tr class="border-b border-[var(--border)]">
+              <td class="py-1 px-1.5 text-[var(--muted-foreground)]">Raw Pulse</td>
+              ${td.cursorSamplesRaw.map((c) => `<td class="text-right py-1 px-1 tabular-nums text-[var(--muted-foreground)]">${(c.val * 1000).toFixed(1)}</td>`).join('')}
+            </tr>
+            <tr>
+              <td class="py-1 px-1.5 font-semibold">Eq Pulse (mV/V)</td>
+              ${td.cursorSamplesEq.map((c) => `<td class="text-right py-1 px-1 tabular-nums ${c.k === 0 ? 'font-bold text-[var(--success)]' : Math.abs(c.val) < 0.01 ? 'text-[var(--muted-foreground)]' : ''}">${(c.val * 1000).toFixed(1)}</td>`).join('')}
+            </tr>
+          </tbody>
+        </table>
+      `;
+    }
+
+    function drawSParamsPlot(ctx, w, h, th, fSim, td) {
+      const pad = { l: 50, r: 18, t: 22, b: 32 };
+      const fMaxG = fSim.fMax / 1e9;
+      const yMin = -45, yMax = 5;
+      const { toX, toY } = drawAxes(ctx, w, h, th, pad, 0, fMaxG, yMin, yMax, 'Frequency (GHz)', 'Magnitude (dB)', (v) => v.toFixed(0), (v) => v.toFixed(0));
+
+      // Vertical marker at Nyquist frequency
+      const xNyq = toX(td.nyquistGHz);
+      if (xNyq >= pad.l && xNyq <= w - pad.r) {
+        ctx.strokeStyle = th.chart3; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(xNyq, pad.t); ctx.lineTo(xNyq, h - pad.b); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = th.chart3; ctx.font = '10px monospace'; ctx.textAlign = 'left';
+        ctx.fillText(`f_Nyq ${td.nyquistGHz.toFixed(1)}G`, xNyq + 4, pad.t + 26);
+      }
+
+      const drawCurve = (vals, color, dash = [], lw = 1.9) => {
+        ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.setLineDash(dash);
+        ctx.beginPath();
+        for (let i = 0; i <= fSim.nFreq; i++) {
+          const px = toX(fSim.freqsHz[i] / 1e9);
+          const py = toY(Math.max(yMin, Math.min(yMax, vals[i])));
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.setLineDash([]);
+      };
+
+      const s21Db = fSim.sTotal.map((s) => toDB(cAbs(s.s21)));
+      const s11Db = fSim.sTotal.map((s) => toDB(cAbs(s.s11)));
+      const s21EqDb = td.s21EqArr.map((c) => toDB(cAbs(c)));
+      const ffeDb = td.hFFE.map((c) => toDB(cAbs(c)));
+
+      drawCurve(s11Db, th.chart4, [], 1.5);
+      drawCurve(s21Db, th.chart1, [], 2.2);
+      drawCurve(s21EqDb, th.chart2, [], 2.0);
+      drawCurve(ffeDb, th.chart3, [4, 3], 1.4);
+
+      const legend = [
+        { label: 'S21 Raw', color: th.chart1 },
+        { label: 'S21 + TX FFE', color: th.chart2 },
+        { label: 'S11 Return Loss', color: th.chart4 },
+        { label: 'H_FFE(f)', color: th.chart3, dash: [4, 3] },
+      ];
+
+      const selBlk = state.blocks.find((b) => b.id === state.selectedBlockId && b.enabled);
+      if (state.ui.showSelectedBlockS21 && selBlk && fSim.blockS[selBlk.id]) {
+        const blkDb = fSim.blockS[selBlk.id].map((s) => toDB(cAbs(s.s21)));
+        drawCurve(blkDb, th.chart5, [2, 2], 1.6);
+        legend.push({ label: `${selBlk.name} S21`, color: th.chart5, dash: [2, 2] });
+      }
+      drawLegend(ctx, pad, legend, th);
+
+      lastPlotMeta = { tab: 'sparams', pad, xMin: 0, xMax: fMaxG, s21Db, s11Db, s21EqDb };
+
+      // Block-by-block loss contribution summary
+      const nyqI = Math.min(fSim.nFreq, Math.round((td.nyquistGHz * 1e9) / fSim.df));
+      document.getElementById('plotFooter').innerHTML = `
+        <div class="flex flex-wrap gap-2 text-xs font-mono">
+          ${state.blocks.filter((b) => b.enabled).map((b) => {
+            const sb = fSim.blockS[b.id]?.[nyqI];
+            const il = sb ? toDB(cAbs(sb.s21)).toFixed(2) : '--';
+            const rl = sb ? toDB(cAbs(sb.s11)).toFixed(1) : '--';
+            return `<div class="bg-[var(--background)] border border-[var(--border)] rounded px-2 py-1">
+              <span class="text-[var(--muted-foreground)]">${b.name}:</span>
+              <span class="font-semibold">IL ${il} dB</span> · <span class="text-[var(--muted-foreground)]">RL ${rl} dB</span>
+            </div>`;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function drawTDRPlot(ctx, w, h, th, td) {
+      const pad = { l: 50, r: 18, t: 22, b: 32 };
+      // Round-trip TDR time span is ~2.4x one-way propagation delay
+      const tMax = Math.min(td.nFFT * 0.5 * td.dtPs, Math.max(800, td.hPeakTimePs * 2.5));
+      const iEnd = Math.min(td.nFFT - 1, Math.ceil(tMax / td.dtPs));
+      let zMin = 32, zMax = 72;
+      for (let i = 0; i <= iEnd; i++) {
+        zMin = Math.min(zMin, td.tdrZ[i] - 3);
+        zMax = Math.max(zMax, td.tdrZ[i] + 3);
+      }
+      zMin = Math.max(15, zMin); zMax = Math.min(115, zMax);
+
+      const { toX, toY } = drawAxes(ctx, w, h, th, pad, 0, tMax, zMin, zMax, 'Round-Trip TDR Time (ps)', 'Impedance Z(t) [Ω]', (v) => v.toFixed(0), (v) => v.toFixed(0));
+
+      // 50 Ohm target reference line
+      ctx.strokeStyle = th.chart2; ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(pad.l, toY(state.solver.z0)); ctx.lineTo(w - pad.r, toY(state.solver.z0)); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = th.chart1; ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      for (let i = 0; i <= iEnd; i++) {
+        const px = toX(i * td.dtPs), py = toY(Math.max(zMin, Math.min(zMax, td.tdrZ[i])));
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      drawLegend(ctx, pad, [
+        { label: 'TDR Impedance Z(t)', color: th.chart1 },
+        { label: `Ref Z0 = ${state.solver.z0} Ω (100 Ω Diff)`, color: th.chart2, dash: [5, 4] },
+      ], th);
+
+      lastPlotMeta = { tab: 'tdr', pad, xMin: 0, xMax: tMax };
+
+      let minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i <= iEnd; i++) { if (td.tdrZ[i] < minZ) minZ = td.tdrZ[i]; if (td.tdrZ[i] > maxZ) maxZ = td.tdrZ[i]; }
+      document.getElementById('plotFooter').innerHTML = `
+        <div class="flex flex-wrap gap-3 text-xs font-mono text-[var(--muted-foreground)]">
+          <span>Min Capacitive Dip: <strong class="text-[var(--foreground)]">${minZ.toFixed(2)} Ω</strong> (Pads / Via Pads)</span>
+          <span>Max Inductive Peak: <strong class="text-[var(--foreground)]">${maxZ.toFixed(2)} Ω</strong> (Antipad Clearance / Connector Pins)</span>
+          <span>Round-trip Delay: <strong class="text-[var(--foreground)]">${(td.hPeakTimePs * 2).toFixed(0)} ps</strong></span>
+        </div>
+      `;
+    }
+
+    function drawEyePlot(ctx, w, h, th, td) {
+      const halfW = Math.floor(w * 0.5);
+      const drawSingleEye = (ox, ew, eyeData, pda, title, traceCol) => {
+        const pad = { l: ox + 46, r: 14, t: 24, b: 30 };
+        const pw = ew - 60, ph = h - pad.t - pad.b;
+        const vLim = state.tx.txSwingMv * 0.55;
+        const toX = (s) => pad.l + (s / (eyeData.ptsPer2UI - 1)) * pw;
+        const toY = (v) => pad.t + ph * 0.5 - (v / vLim) * (ph * 0.46);
+
+        ctx.strokeStyle = th.gridLine; ctx.lineWidth = 1;
+        for (let g = -2; g <= 2; g++) {
+          const py = toY((g / 2) * vLim * 0.8);
+          ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(pad.l + pw, py); ctx.stroke();
+        }
+        ctx.strokeStyle = th.border;
+        ctx.strokeRect(pad.l, pad.t, pw, ph);
+
+        // Traces
+        ctx.strokeStyle = traceCol;
+        ctx.lineWidth = 1.0;
+        ctx.globalAlpha = 0.28;
+        for (const tr of eyeData.traces) {
+          ctx.beginPath();
+          for (let s = 0; s < tr.length; s++) {
+            const px = toX(s), py = Math.max(pad.t, Math.min(pad.t + ph, toY(tr[s])));
+            if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1.0;
+
+        // Title & Labels
+        ctx.fillStyle = th.fg; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText(title, pad.l, 15);
+        ctx.fillStyle = th.muted; ctx.font = '10px monospace'; ctx.textAlign = 'right';
+        ctx.fillText(`+${Math.round(vLim)}mV`, pad.l - 4, pad.t + 8);
+        ctx.fillText('0mV', pad.l - 4, pad.t + ph * 0.5 + 3);
+        ctx.fillText(`-${Math.round(vLim)}mV`, pad.l - 4, pad.t + ph);
+        ctx.textAlign = 'center';
+        ctx.fillText(`EH: ${pda.eyeHeightMv.toFixed(1)} mV · EW: ${pda.eyeWidthUI.toFixed(2)} UI · SNR: ${pda.snrDb.toFixed(1)} dB`, pad.l + pw * 0.5, h - 8);
+      };
+
+      drawSingleEye(0, halfW, state.sim.eyeRaw, td.pdaRaw, 'Raw Channel Eye (No TX FFE)', th.chart3);
+      drawSingleEye(halfW, w - halfW, state.sim.eyeEq, td.pdaEq, 'Equalized Eye (11-Tap TX FFE)', th.chart2);
+      lastPlotMeta = null;
+
+      document.getElementById('plotFooter').innerHTML = `
+        <div class="flex flex-wrap justify-between gap-2 text-xs font-mono text-[var(--muted-foreground)]">
+          <span>Signaling: <strong class="text-[var(--foreground)]">${state.tx.dataRateGbps} Gbps ${state.tx.modulation}</strong> (${td.uiPs.toFixed(1)} ps UI)</span>
+          <span>Raw Eye: <strong class="text-[var(--foreground)]">${td.pdaRaw.eyeHeightMv.toFixed(1)} mV / ${td.pdaRaw.eyeWidthUI.toFixed(2)} UI</strong></span>
+          <span>Equalized Eye: <strong class="text-[var(--success)]">${td.pdaEq.eyeHeightMv.toFixed(1)} mV / ${td.pdaEq.eyeWidthUI.toFixed(2)} UI</strong></span>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. INTERACTIONS, FILE UPLOADS, DOWNLOADS & ANIMATION LOOP
+    // =========================================================================
+    function downloadTextFile(filename, content) {
+      const blob = new Blob([content], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function bindEvents() {
+      // Left Tabs
+      document.querySelectorAll('.left-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.ui.leftTab = btn.dataset.leftTab;
+          document.querySelectorAll('.left-tab-btn').forEach((b) => {
+            const act = b.dataset.leftTab === state.ui.leftTab;
+            b.classList.toggle('border-[var(--primary)]', act);
+            b.classList.toggle('border-transparent', !act);
+            b.classList.toggle('text-[var(--foreground)]', act);
+            b.classList.toggle('text-[var(--muted-foreground)]', !act);
+          });
+          ['channel', 'txffe', 'solver'].forEach((id) => {
+            document.getElementById(`leftTab-${id}`).classList.toggle('hidden', id !== state.ui.leftTab);
+          });
+          if (state.ui.leftTab === 'txffe') renderTapStemChart();
+        });
+      });
+
+      // Plot Tabs
+      document.querySelectorAll('.plot-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.ui.plotTab = btn.dataset.plotTab;
+          document.querySelectorAll('.plot-tab-btn').forEach((b) => {
+            const act = b.dataset.plotTab === state.ui.plotTab;
+            b.classList.toggle('border-[var(--primary)]', act);
+            b.classList.toggle('border-transparent', !act);
+            b.classList.toggle('text-[var(--foreground)]', act);
+            b.classList.toggle('text-[var(--muted-foreground)]', !act);
+          });
+          renderPlotControls();
+          renderPlot();
+        });
+      });
+
+      // Preset switcher
+      document.getElementById('presetSelect').addEventListener('change', (e) => {
+        const p = makePreset(e.target.value);
+        state.blocks = p.blocks;
+        state.tx = p.tx;
+        state.selectedBlockId = p.blocks[1]?.id || p.blocks[0]?.id;
+        state.view3d.emFreqGHz = p.emFreqGHz;
+        syncTXInputsFromState();
+        renderCascadeList();
+        renderBlockInspector();
+        renderFFESliders();
+        runSimulation(true);
+      });
+
+      // Add channel feature block
+      document.getElementById('addBlockSelect').addEventListener('change', (e) => {
+        const type = e.target.value;
+        if (!type) return;
+        e.target.value = '';
+        const id = `${type}_${++nextBlockId}`;
+        const defaults = {
+          pad: { name: 'Custom PCB Pad', params: { padWidthMil: 14, padLengthMil: 30, dielectricHMil: 4.5, er: 3.4, tand: 0.004, gndVoidPercent: 40 } },
+          via: { name: 'Custom Via + Pad + Clr', params: { drillDiaMil: 8, viaPadDiaMil: 18, antipadDiaMil: 38, signalDepthMil: 20, stubLengthMil: 10, er: 3.4, tand: 0.004, gndViaPitchMil: 40 } },
+          clearance: { name: 'Antipad / Plane Clearance', params: { clearanceDiaMil: 40, planeGapMil: 14, er: 3.4, tand: 0.004 } },
+          trace: { name: 'Extra PCB Trace', params: { lengthMm: 50, widthMil: 5, heightMil: 4.5, thicknessMil: 1.4, material: 'megtron6', er: 3.4, tand: 0.004, roughnessUm: 0.8, topology: 'stripline', targetZ0: 50 } },
+          connector: { name: 'Mezzanine Connector', params: { preset: 'mezzanine', ...CONNECTOR_PRESETS.mezzanine }, objMesh: null },
+        };
+        const d = defaults[type];
+        // Insert before last RX pad
+        const insertAt = Math.max(1, state.blocks.length - 1);
+        state.blocks.splice(insertAt, 0, { id, name: d.name, type, enabled: true, mode: 'parametric', params: d.params, touchstone: null, objMesh: d.objMesh || null });
+        state.selectedBlockId = id;
+        renderCascadeList();
+        renderBlockInspector();
+        runSimulation(true);
+      });
+
+      // Touchstone File Import
+      document.getElementById('touchstoneFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !state.pendingUploadBlockId) return;
+        const blk = state.blocks.find((b) => b.id === state.pendingUploadBlockId);
+        if (!blk) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = parseTouchstone(String(reader.result || ''), file.name, '13_24');
+            blk.touchstone = parsed;
+            blk.mode = 'touchstone';
+            renderCascadeList();
+            renderBlockInspector();
+            runSimulation(true);
+          } catch (err) {
+            alert(`Touchstone import error: ${err.message}`);
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Custom Connector 3D .OBJ File Import
+      document.getElementById('objFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !state.pendingUploadBlockId) return;
+        const blk = state.blocks.find((b) => b.id === state.pendingUploadBlockId);
+        if (!blk) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            blk.objMesh = parseOBJMesh(String(reader.result || ''));
+            renderBlockInspector();
+            render3DViewport();
+          } catch (err) {
+            alert(`OBJ 3D mesh import error: ${err.message}`);
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Auto-Optimize TX FFE (4 Pre + Main + 6 Post)
+      const doAutoFFE = () => {
+        if (!state.sim.td) return;
+        const opt = optimizeTXFFE(state.sim.td.pRaw, state.sim.td.peakRawIdx, state.sim.td.samplesPerUI, state.tx.preCount, state.tx.postCount);
+        state.tx.preCursors = opt.preCursors;
+        state.tx.mainCursor = opt.mainCursor;
+        state.tx.postCursors = opt.postCursors;
+        renderFFESliders();
+        runSimulation(false);
+      };
+      document.getElementById('btnAutoFFE').addEventListener('click', doAutoFFE);
+      document.getElementById('btnFFEAutoInner').addEventListener('click', doAutoFFE);
+      document.getElementById('btnFFEFlat').addEventListener('click', () => {
+        state.tx.preCursors = [0, 0, 0, 0];
+        state.tx.mainCursor = 1.0;
+        state.tx.postCursors = [0, 0, 0, 0, 0, 0];
+        renderFFESliders();
+        runSimulation(false);
+      });
+
+      // TX Signaling & Tap Counts
+      document.getElementById('txDataRate').addEventListener('change', (e) => { state.tx.dataRateGbps = Math.max(4, Math.min(224, parseFloat(e.target.value) || 56)); runSimulation(false); });
+      document.getElementById('txModulation').addEventListener('change', (e) => { state.tx.modulation = e.target.value; runSimulation(false); });
+      document.getElementById('txSwing').addEventListener('change', (e) => { state.tx.txSwingMv = Math.max(200, Math.min(1600, parseFloat(e.target.value) || 800)); runSimulation(false); });
+      document.getElementById('txRiseTime').addEventListener('change', (e) => { state.tx.riseTimePs = Math.max(2, Math.min(40, parseFloat(e.target.value) || 10)); runSimulation(false); });
+      document.getElementById('ffePreCount').addEventListener('change', (e) => { state.tx.preCount = parseInt(e.target.value, 10); renderFFESliders(); runSimulation(false); });
+      document.getElementById('ffePostCount').addEventListener('change', (e) => { state.tx.postCount = parseInt(e.target.value, 10); renderFFESliders(); runSimulation(false); });
+      document.getElementById('ffeNormalize').addEventListener('change', (e) => { state.tx.normalizeTaps = e.target.checked; runSimulation(false); });
+
+      // 3D & Solver Controls
+      document.getElementById('chkEField').addEventListener('change', (e) => {
+        state.view3d.showEField = e.target.checked;
+        document.getElementById('efieldLegend').classList.toggle('hidden', !e.target.checked);
+      });
+      document.getElementById('chkMesh').addEventListener('change', (e) => { state.view3d.showMesh = e.target.checked; });
+      document.getElementById('chkPlanes').addEventListener('change', (e) => { state.view3d.showPlanes = e.target.checked; });
+      document.getElementById('chkLabels').addEventListener('change', (e) => { state.view3d.showLabels = e.target.checked; });
+      document.getElementById('emFreqSlider').addEventListener('input', (e) => {
+        state.view3d.emFreqGHz = parseFloat(e.target.value);
+        document.getElementById('emFreqReadout').textContent = `${state.view3d.emFreqGHz.toFixed(1)} GHz`;
+        update3DHud();
+      });
+      document.getElementById('dielectricOpacity').addEventListener('input', (e) => {
+        state.view3d.dielectricOpacity = parseFloat(e.target.value) / 100;
+        document.getElementById('dielectricOpacityReadout').textContent = `${e.target.value}%`;
+      });
+      document.getElementById('zScaleSlider').addEventListener('input', (e) => {
+        state.view3d.zScale = parseFloat(e.target.value);
+        document.getElementById('zScaleReadout').textContent = `${state.view3d.zScale.toFixed(1)}x`;
+      });
+      document.getElementById('solverFmax').addEventListener('change', (e) => { state.solver.fMaxGHz = parseInt(e.target.value, 10); runSimulation(true); });
+      document.getElementById('solverWindow').addEventListener('change', (e) => { state.solver.windowType = e.target.value; runSimulation(false); });
+
+      // Camera Presets & Play/Pause
+      const camPresets = {
+        iso: { yaw: -0.62, pitch: 0.42, dist: 16.5, panX: 0, panY: 0 },
+        top: { yaw: 0.0, pitch: 1.48, dist: 17.5, panX: 0, panY: 0 },
+        front: { yaw: 0.0, pitch: 0.06, dist: 16.0, panX: 0, panY: 0 },
+        via: { yaw: -0.55, pitch: 0.48, dist: 7.2, panX: -5.0, panY: 0 },
+        conn: { yaw: -0.72, pitch: 0.36, dist: 7.5, panX: 0.9, panY: 0 },
+      };
+      document.querySelectorAll('.cam-btn').forEach((b) => b.addEventListener('click', () => {
+        Object.assign(state.view3d, camPresets[b.dataset.cam]);
+      }));
+      document.getElementById('btnPlayEM').addEventListener('click', (e) => {
+        state.view3d.playing = !state.view3d.playing;
+        e.target.textContent = state.view3d.playing ? 'Pause Wave' : 'Play Wave';
+      });
+
+      // 3D Orbit / Pan / Zoom Pointer Events
+      const c3 = document.getElementById('canvas3D');
+      let dragging = false, lastX = 0, lastY = 0;
+      c3.addEventListener('mousedown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+      window.addEventListener('mouseup', () => { dragging = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        lastX = e.clientX; lastY = e.clientY;
+        if (e.shiftKey || e.buttons === 2) {
+          state.view3d.panX = Math.max(-8, Math.min(8, state.view3d.panX - dx * 0.02));
+          state.view3d.panY = Math.max(-4, Math.min(4, state.view3d.panY + dy * 0.02));
+        } else {
+          state.view3d.yaw += dx * 0.008;
+          state.view3d.pitch = Math.max(-0.2, Math.min(1.52, state.view3d.pitch + dy * 0.008));
+        }
+      });
+      c3.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.view3d.dist = Math.max(4.5, Math.min(30, state.view3d.dist + e.deltaY * 0.012));
+      }, { passive: false });
+
+      // Samples & Export Dropdown
+      const menu = document.getElementById('samplesMenu');
+      document.getElementById('btnSamplesToggle').addEventListener('click', (e) => {
+        e.stopPropagation();
+        menu.classList.toggle('hidden');
+      });
+      document.addEventListener('click', () => menu.classList.add('hidden'));
+      menu.querySelectorAll('[data-export]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const what = btn.dataset.export;
+          const fSim = state.sim.freq;
+          if (!fSim) return;
+          if (what === 'channel_s2p') {
+            downloadTextFile('hfss3d_channel_cascade.s2p', exportTouchstoneString(fSim.freqsHz, fSim.sTotal, { title: 'Cascaded High-Speed Channel', ports: 2 }));
+          } else if (what === 'channel_s4p') {
+            downloadTextFile('hfss3d_channel_diff.s4p', exportTouchstoneString(fSim.freqsHz, fSim.sTotal, { title: 'Cascaded Differential Channel', z0: 100, ports: 4 }));
+          } else {
+            const freqs = new Float64Array(65);
+            for (let i = 0; i < 65; i++) freqs[i] = i * 1e9;
+            if (what === 'sample_pad') {
+              const s = Array.from(freqs, (f) => abcdToS(computePadABCD(f, { padWidthMil: 16, padLengthMil: 36, gndVoidPercent: 30 }), 50));
+              downloadTextFile('sample_pcb_pad.s2p', exportTouchstoneString(freqs, s, { title: 'Sample PCB Launch Pad 3D EM Model', ports: 2 }));
+            } else if (what === 'sample_via') {
+              const s = Array.from(freqs, (f) => abcdToS(computeViaABCD(f, { drillDiaMil: 8, viaPadDiaMil: 18, antipadDiaMil: 38, stubLengthMil: 18 }), 50));
+              downloadTextFile('sample_via_pad_clearance.s2p', exportTouchstoneString(freqs, s, { title: 'Sample Via + Via Pad + Clearance Model', ports: 2 }));
+            } else if (what === 'sample_clearance') {
+              const s = Array.from(freqs, (f) => abcdToS(computeClearanceABCD(f, { clearanceDiaMil: 44, planeGapMil: 14 }), 50));
+              downloadTextFile('sample_antipad_clearance.s2p', exportTouchstoneString(freqs, s, { title: 'Sample Antipad Clearance Void Model', ports: 2 }));
+            } else if (what === 'sample_connector') {
+              const s = Array.from(freqs, (f) => abcdToS(computeConnectorABCD(f, CONNECTOR_PRESETS.examax), 50));
+              downloadTextFile('sample_hs_connector.s4p', exportTouchstoneString(freqs, s, { title: 'Sample 112G Backplane Connector 4-Port Diff', z0: 100, ports: 4 }));
+            }
+          }
+        });
+      });
+
+      // Interactive Plot Hover Readout Tooltip
+      const pCvs = document.getElementById('plotCanvas');
+      const tip = document.getElementById('plotTooltip');
+      pCvs.addEventListener('mousemove', (e) => {
+        if (!lastPlotMeta || !state.sim.td) { tip.classList.add('hidden'); return; }
+        const rect = pCvs.getBoundingClientRect();
+        const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+        const { pad, xMin, xMax, tab } = lastPlotMeta;
+        const pw = rect.width - pad.l - pad.r;
+        if (mx < pad.l || mx > pad.l + pw || my < pad.t || my > rect.height - pad.b) { tip.classList.add('hidden'); return; }
+        const xv = xMin + ((mx - pad.l) / pw) * (xMax - xMin);
+        const td = state.sim.td, fSim = state.sim.freq;
+        let text = '';
+        if (tab === 'impulse') {
+          const idx = Math.max(0, Math.min(td.nFFT - 1, Math.round(xv / td.dtPs)));
+          text = `t=${xv.toFixed(1)} ps | h_raw=${td.hRawPerNs[idx].toFixed(2)}/ns | p_eq=${(td.pEq[idx] * 1000).toFixed(1)} mV/V`;
+        } else if (tab === 'sparams') {
+          const idx = Math.max(0, Math.min(fSim.nFreq, Math.round((xv * 1e9) / fSim.df)));
+          text = `f=${xv.toFixed(2)} GHz | S21=${lastPlotMeta.s21Db[idx].toFixed(2)} dB | S21_eq=${lastPlotMeta.s21EqDb[idx].toFixed(2)} dB | S11=${lastPlotMeta.s11Db[idx].toFixed(1)} dB`;
+        } else if (tab === 'tdr') {
+          const idx = Math.max(0, Math.min(td.nFFT - 1, Math.round(xv / td.dtPs)));
+          text = `t=${xv.toFixed(1)} ps | Z(t)=${td.tdrZ[idx].toFixed(2)} Ω`;
+        }
+        tip.textContent = text;
+        tip.style.left = `${Math.min(rect.width - 260, mx + 12)}px`;
+        tip.style.top = `${Math.max(8, my - 26)}px`;
+        tip.classList.remove('hidden');
+      });
+      pCvs.addEventListener('mouseleave', () => tip.classList.add('hidden'));
+
+      window.addEventListener('resize', () => { render3DViewport(); renderPlot(); renderTapStemChart(); });
+      window.addEventListener('themechange', () => { render3DViewport(); renderPlot(); renderTapStemChart(); });
+      document.getElementById('btnThemeToggle')?.addEventListener('click', (e) => {
+        const isLight = document.documentElement.classList.toggle('light');
+        e.target.textContent = isLight ? 'Dark Mode' : 'Light Mode';
+        window.dispatchEvent(new Event('themechange'));
+      });
+    }
+
+    function syncTXInputsFromState() {
+      document.getElementById('txDataRate').value = state.tx.dataRateGbps;
+      document.getElementById('txModulation').value = state.tx.modulation;
+      document.getElementById('txSwing').value = state.tx.txSwingMv;
+      document.getElementById('txRiseTime').value = state.tx.riseTimePs;
+      document.getElementById('ffePreCount').value = String(state.tx.preCount);
+      document.getElementById('ffePostCount').value = String(state.tx.postCount);
+      document.getElementById('ffeNormalize').checked = state.tx.normalizeTaps;
+      document.getElementById('emFreqSlider').value = state.view3d.emFreqGHz;
+      document.getElementById('emFreqReadout').textContent = `${state.view3d.emFreqGHz.toFixed(1)} GHz`;
+    }
+
+    // Boot
+    bindEvents();
+    syncTXInputsFromState();
+    renderCascadeList();
+    renderBlockInspector();
+    renderFFESliders();
+    renderPlotControls();
+    runSimulation(true);
+
+    let lastTs = performance.now();
+    function animLoop(now) {
+      const dtSec = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (state.view3d.playing && state.view3d.showEField) {
+        state.view3d.phase = (state.view3d.phase + dtSec * 4.2) % (Math.PI * 2);
+      }
+      render3DViewport();
+      requestAnimationFrame(animLoop);
+    }
+    requestAnimationFrame(animLoop);
+  })();
+  </script>
+</body>
+</html>
