@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HFSS-3D SI Studio — 3D High-Speed EM & Channel Simulator</title>
-  <meta name="description" content="HFSS-3D SI Studio: 3D High-Speed Electromagnetic & Channel Simulator with Touchstone (.s1p/.s2p/.s4p) import, 11-tap TX FFE, Channel Impulse Response, IEEE 802.3dj Receiver Equalization (CTLE, Auto-Solved RX FFE, DFE), and Broadcom Condor Sensitivity BER Estimation." />
+  <meta name="description" content="HFSS-3D SI Studio: 3D High-Speed Electromagnetic & Channel Simulator with Touchstone (.s1p/.s2p/.s4p) import, 11-tap TX FFE, Channel Impulse Response, IEEE 802.3dj Receiver Equalization (CTLE, Auto-Solved RX FFE, DFE), and Modifiable RX SerDes BER Estimation." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='14' fill='white'%3EEM%3C/text%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -126,6 +126,10 @@
         Auto-Optimize FFE
       </button>
 
+      <button id="btnOpenRxSerdes" class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
+        RX SerDes Menu
+      </button>
+
       <div class="relative">
         <button id="btnSamplesToggle" class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
           Samples / Export ▾
@@ -147,7 +151,7 @@
   <!-- ==================== PAGE 1: 3D EM & CHANNEL ==================== -->
   <div id="page-channel" class="flex-1 flex flex-col min-w-0">
   <!-- Engineering KPI Telemetry Bar -->
-  <section class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-1.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+  <section class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-1.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 text-xs">
     <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
       <div class="text-[var(--muted-foreground)]">IL @ Nyquist <span id="kpiNyqFreq" class="font-mono"></span></div>
       <div class="font-mono font-semibold tabular-nums text-sm"><span id="kpiIL">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">dB</span></div>
@@ -172,6 +176,13 @@
       <div class="text-[var(--muted-foreground)]">Eye Width / UI</div>
       <div class="font-mono font-semibold tabular-nums text-sm"><span id="kpiEyeW">--</span> <span class="text-xs font-normal text-[var(--muted-foreground)]">UI (<span id="kpiUI">--</span> ps)</span></div>
     </div>
+    <button id="kpiBerCard" type="button" title="Click to open modifiable RX SerDes Menu & BER Bathtub" class="text-left bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] rounded px-2.5 py-1.5 cursor-pointer transition-colors">
+      <div class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]">
+        <span class="truncate">Est. BER (<span id="kpiBerProfile" class="font-mono">Condor</span>)</span>
+        <span id="kpiBerVerdict" class="font-mono text-[9px] px-1 rounded border border-[var(--border)] shrink-0">--</span>
+      </div>
+      <div class="font-mono font-semibold tabular-nums text-sm truncate"><span id="kpiBerPre">--</span> <span class="text-[10px] font-normal text-[var(--muted-foreground)]">Edit ↗</span></div>
+    </button>
   </section>
 
   <!-- Main Workbench Grid -->
@@ -673,70 +684,159 @@
           <div id="rxDfeManualBox" class="hidden space-y-1 pt-1"></div>
         </div>
 
-        <!-- 4. Silicon Receiver Sensitivity & BER Model (Broadcom Condor) -->
-        <div class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2 text-xs">
-          <div class="flex items-center justify-between border-b border-[var(--border)] pb-1.5">
-            <span class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">4. Silicon Sensitivity &amp; BER</span>
-            <span id="rxSensClassBadge" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--secondary)] border border-[var(--primary)] text-[var(--foreground)]">CONDOR 3nm</span>
+        <!-- 4. Modifiable RX SerDes Menu & BER Model -->
+        <div id="rxSerdesMenuCard" class="bg-[var(--background)] border border-[var(--border)] rounded-md p-2.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between border-b border-[var(--border)] pb-1.5 gap-1">
+            <span class="font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">4. RX SerDes Menu &amp; BER</span>
+            <span id="rxSensClassBadge" class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--secondary)] border border-[var(--primary)] text-[var(--foreground)] truncate max-w-[115px]">CONDOR 3nm</span>
           </div>
+
+          <!-- Profile Picker -->
           <label class="block space-y-0.5">
-            <span class="text-[11px] text-[var(--muted-foreground)]">Receiver Silicon Sensitivity Profile</span>
-            <select id="rxSensProfile" class="w-full bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs">
+            <span class="text-[11px] text-[var(--muted-foreground)]">Active RX SerDes Profile</span>
+            <select id="rxSensProfile" class="w-full bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs">
               <option value="broadcom_condor" selected>Broadcom Condor (3nm 224G PAM4 DSP Class)</option>
+              <option value="marvell_nova">Marvell Spica / Nova Class (224G PAM4 DSP)</option>
               <option value="broadcom_peregrine">Broadcom Peregrine (5nm 112G PAM4 DSP Class)</option>
               <option value="ieee_8023dj_ref">IEEE 802.3dj Reference RX (Conservative Spec)</option>
             </select>
           </label>
+
+          <!-- Profile Management Actions -->
+          <div class="grid grid-cols-3 gap-1">
+            <button id="btnRxSerdesNew" type="button" class="px-1.5 py-1 rounded text-[11px] font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">+ New</button>
+            <button id="btnRxSerdesSave" type="button" class="px-1.5 py-1 rounded text-[11px] font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">Save</button>
+            <button id="btnRxSerdesDelete" type="button" class="px-1.5 py-1 rounded text-[11px] font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--error)] hover:border-[var(--error)] disabled:opacity-40 cursor-pointer">Delete</button>
+            <button id="btnRxSerdesReset" type="button" class="px-1.5 py-1 rounded text-[11px] font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Reset</button>
+            <button id="btnRxSerdesExport" type="button" class="px-1.5 py-1 rounded text-[11px] font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Export JSON</button>
+            <button id="btnRxSerdesImport" type="button" class="px-1.5 py-1 rounded text-[11px] font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Import JSON</button>
+            <input id="rxSerdesImportInput" type="file" accept=".json,application/json" class="hidden" />
+          </div>
+
+          <div id="rxSerdesStatus" class="hidden font-mono text-[10px] px-2 py-1 rounded bg-[var(--card)] border border-[var(--success)] text-[var(--success)]"></div>
+
+          <!-- Editable Profile Name & FEC Compliance Target -->
+          <div class="grid grid-cols-1 gap-1.5">
+            <label class="block space-y-0.5">
+              <span class="text-[11px] text-[var(--muted-foreground)]">Profile Name (editable)</span>
+              <input id="rxSensName" type="text" value="Broadcom Condor (3nm 224G PAM4 DSP Class)" class="w-full bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none focus:border-[var(--primary)]" />
+            </label>
+            <label class="block space-y-0.5">
+              <span class="text-[11px] text-[var(--muted-foreground)]">Target FEC Scheme</span>
+              <select id="rxFecTarget" class="w-full bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs">
+                <option value="kp4" selected>KP4 RS(544,514) FEC (2.4e-4)</option>
+                <option value="concat_8023dj">IEEE 802.3dj Concat FEC (1.0e-3)</option>
+                <option value="pcie6_flit">PCIe Gen6 FLIT FEC (1.0e-6)</option>
+                <option value="raw_1e12">Uncoded Raw Link (1.0e-12)</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- AFE Noise Input Mode Toggle (mVrms vs nV/sqrt(Hz) PSD) -->
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded p-1.5 space-y-1">
+            <div class="flex items-center justify-between gap-1 text-[11px]">
+              <span class="text-[var(--muted-foreground)] font-medium">AFE Input Noise</span>
+              <div class="flex items-center rounded border border-[var(--border)] bg-[var(--background)] p-0.5 text-[10px] font-mono">
+                <button id="btnNoiseModeMv" type="button" class="px-1.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">mVrms</button>
+                <button id="btnNoiseModePsd" type="button" class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] cursor-pointer">nV/&radic;Hz</button>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="rxSerdesNoise" type="range" min="0.3" max="12.0" step="0.1" value="2.1" class="flex-1 accent-[var(--primary)]" />
+              <input id="rxSerdesNoiseNum" type="number" min="0.1" max="50.0" step="0.1" value="2.1" class="w-16 bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded px-1.5 py-0.5 font-mono text-[11px] text-right tabular-nums" />
+            </div>
+            <div id="rxSerdesNoiseEquiv" class="font-mono text-[10px] text-[var(--muted-foreground)]">&asymp; 8.5 nV/&radic;Hz @ f_r = 59.0 GHz</div>
+          </div>
+
+          <!-- Editable Numeric + Slider Parameters Grid -->
           <div class="grid grid-cols-2 gap-2">
             <div class="space-y-0.5">
-              <div class="flex justify-between text-[11px]">
-                <span class="text-[var(--muted-foreground)]">Slicer Sens (mVppd)</span>
-                <span id="rxSensMvOut" class="font-mono font-medium">4.5 mV</span>
+              <div class="flex items-center justify-between gap-1 text-[11px]">
+                <span class="text-[var(--muted-foreground)] truncate">Slicer Sens</span>
+                <div class="flex items-center gap-0.5">
+                  <input id="rxSensMvNum" type="number" min="0.5" max="25.0" step="0.1" value="4.5" class="w-12 bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-1 py-0.5 font-mono text-[10px] text-right tabular-nums" />
+                  <span class="text-[10px] text-[var(--muted-foreground)]">mV</span>
+                </div>
               </div>
-              <input id="rxSensMv" type="range" min="1.5" max="15.0" step="0.5" value="4.5" class="w-full accent-[var(--primary)]" />
+              <input id="rxSensMv" type="range" min="0.5" max="20.0" step="0.1" value="4.5" class="w-full accent-[var(--primary)]" />
             </div>
+
             <div class="space-y-0.5">
-              <div class="flex justify-between text-[11px]">
-                <span class="text-[var(--muted-foreground)]">RX RJ &sigma; (fs)</span>
-                <span id="rxJitterFsOut" class="font-mono font-medium">115 fs</span>
+              <div class="flex items-center justify-between gap-1 text-[11px]">
+                <span class="text-[var(--muted-foreground)] truncate">ADC ENOB</span>
+                <div class="flex items-center gap-0.5">
+                  <input id="rxSerdesEnobNum" type="number" min="4.0" max="9.5" step="0.1" value="6.8" class="w-12 bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-1 py-0.5 font-mono text-[10px] text-right tabular-nums" />
+                  <span class="text-[10px] text-[var(--muted-foreground)]">bit</span>
+                </div>
               </div>
-              <input id="rxJitterFs" type="range" min="40" max="400" step="5" value="115" class="w-full accent-[var(--primary)]" />
+              <input id="rxSerdesEnob" type="range" min="4.0" max="9.0" step="0.1" value="6.8" class="w-full accent-[var(--primary)]" />
             </div>
+
             <div class="space-y-0.5">
-              <div class="flex justify-between text-[11px]">
-                <span class="text-[var(--muted-foreground)]">MLSD Gain (dB)</span>
-                <span id="rxMlsdOut" class="font-mono font-medium">+1.2 dB</span>
+              <div class="flex items-center justify-between gap-1 text-[11px]">
+                <span class="text-[var(--muted-foreground)] truncate">RX RJ &sigma;</span>
+                <div class="flex items-center gap-0.5">
+                  <input id="rxJitterFsNum" type="number" min="10" max="600" step="5" value="115" class="w-12 bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-1 py-0.5 font-mono text-[10px] text-right tabular-nums" />
+                  <span class="text-[10px] text-[var(--muted-foreground)]">fs</span>
+                </div>
               </div>
-              <input id="rxMlsdGain" type="range" min="0.0" max="2.5" step="0.1" value="1.2" class="w-full accent-[var(--primary)]" />
+              <input id="rxJitterFs" type="range" min="20" max="450" step="5" value="115" class="w-full accent-[var(--primary)]" />
             </div>
+
             <div class="space-y-0.5">
-              <div class="flex justify-between text-[11px]">
-                <span class="text-[var(--muted-foreground)]">Impl. Penalty (dB)</span>
-                <span id="rxImplPenOut" class="font-mono font-medium">1.0 dB</span>
+              <div class="flex items-center justify-between gap-1 text-[11px]">
+                <span class="text-[var(--muted-foreground)] truncate">RX DJ (pp)</span>
+                <div class="flex items-center gap-0.5">
+                  <input id="rxDjMuiNum" type="number" min="0" max="300" step="1" value="18" class="w-12 bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-1 py-0.5 font-mono text-[10px] text-right tabular-nums" />
+                  <span class="text-[10px] text-[var(--muted-foreground)]">mUI</span>
+                </div>
               </div>
-              <input id="rxImplPen" type="range" min="0.0" max="3.0" step="0.1" value="1.0" class="w-full accent-[var(--primary)]" />
+              <input id="rxDjMui" type="range" min="0" max="200" step="1" value="18" class="w-full accent-[var(--primary)]" />
+            </div>
+
+            <div class="space-y-0.5">
+              <div class="flex items-center justify-between gap-1 text-[11px]">
+                <span class="text-[var(--muted-foreground)] truncate">MLSD Gain</span>
+                <div class="flex items-center gap-0.5">
+                  <input id="rxMlsdGainNum" type="number" min="0.0" max="3.0" step="0.1" value="1.2" class="w-12 bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-1 py-0.5 font-mono text-[10px] text-right tabular-nums" />
+                  <span class="text-[10px] text-[var(--muted-foreground)]">dB</span>
+                </div>
+              </div>
+              <input id="rxMlsdGain" type="range" min="0.0" max="3.0" step="0.1" value="1.2" class="w-full accent-[var(--primary)]" />
+            </div>
+
+            <div class="space-y-0.5">
+              <div class="flex items-center justify-between gap-1 text-[11px]">
+                <span class="text-[var(--muted-foreground)] truncate">Impl. Penalty</span>
+                <div class="flex items-center gap-0.5">
+                  <input id="rxImplPenNum" type="number" min="0.0" max="5.0" step="0.1" value="1.0" class="w-12 bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-1 py-0.5 font-mono text-[10px] text-right tabular-nums" />
+                  <span class="text-[10px] text-[var(--muted-foreground)]">dB</span>
+                </div>
+              </div>
+              <input id="rxImplPen" type="range" min="0.0" max="4.0" step="0.1" value="1.0" class="w-full accent-[var(--primary)]" />
             </div>
           </div>
+
           <label class="flex items-center gap-1.5 cursor-pointer text-[11px]">
             <input id="rxMlsdEnabled" type="checkbox" checked class="accent-[var(--primary)]" />
-            <span>Enable Condor DSP MLSD Sequence Detector</span>
+            <span>Enable DSP MLSD Sequence Detector</span>
           </label>
           <p class="text-[10px] text-[var(--muted-foreground)] leading-snug">
-            Modeled 3nm Broadcom Condor sensitivity class (all fields editable to match NDA silicon datasheet).
+            Built-in presets are modeled class defaults; edit any field or click <strong>+ New / Save</strong> to store exact NDA RX SerDes datasheet specs locally.
           </p>
         </div>
       </aside>
 
       <!-- Right Column: IEEE 802.3dj Receiver Scientific Visualizations + BER Bathtub -->
       <section class="lg:col-span-8 grid grid-cols-1 xl:grid-cols-2 gap-2.5 min-w-0 content-start">
-        <!-- Full-Width BER Estimation & Horizontal Bathtub Card (Broadcom Condor Sensitivity) -->
+        <!-- Full-Width BER Estimation & Horizontal Bathtub Card -->
         <div class="xl:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col">
           <div class="px-3 py-1.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-2">
-              <span class="font-semibold">BER Estimation &amp; Horizontal Bathtub</span>
-              <span id="berProfileLabel" class="font-mono text-[11px] text-[var(--muted-foreground)]">Broadcom Condor (3nm 224G DSP Class)</span>
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-semibold shrink-0">BER Estimation &amp; Horizontal Bathtub</span>
+              <span id="berProfileLabel" class="font-mono text-[11px] text-[var(--muted-foreground)] truncate">Broadcom Condor (3nm 224G DSP Class)</span>
             </div>
-            <span id="berVerdictBadge" class="font-mono text-[11px] font-semibold px-2 py-0.5 rounded border border-[var(--success)] text-[var(--success)]">--</span>
+            <span id="berVerdictBadge" class="font-mono text-[11px] font-semibold px-2 py-0.5 rounded border border-[var(--success)] text-[var(--success)] shrink-0">--</span>
           </div>
           <div class="p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
             <!-- Left BER Metrics Grid -->
@@ -754,20 +854,20 @@
                 <div id="berPostConcatVal" class="font-mono font-semibold text-sm tabular-nums text-[var(--success)]">--</div>
               </div>
               <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
-                <div class="text-[11px] text-[var(--muted-foreground)]">Q-Factor / KP4 Margin</div>
+                <div id="berMarginLabel" class="text-[11px] text-[var(--muted-foreground)]">Q-Factor / KP4 Margin</div>
                 <div class="font-mono font-semibold text-sm tabular-nums"><span id="berQVal">--</span>&sigma; <span class="text-[11px] font-normal text-[var(--muted-foreground)]">(<span id="berMarginVal">--</span> dB)</span></div>
               </div>
               <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
-                <div class="text-[11px] text-[var(--muted-foreground)]">Condor Sens Margin</div>
+                <div class="text-[11px] text-[var(--muted-foreground)]">Slicer Sens Margin</div>
                 <div class="font-mono font-semibold text-xs tabular-nums"><span id="berSensMargin">--</span> <span class="text-[var(--muted-foreground)]">mVppd over <span id="berSensFloor">4.5</span></span></div>
               </div>
               <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1.5">
-                <div class="text-[11px] text-[var(--muted-foreground)]">Bathtub @ KP4 / 1e-12</div>
-                <div class="font-mono font-semibold text-xs tabular-nums"><span id="berWidthKp4">--</span> / <span id="berWidth12">--</span> <span class="text-[var(--muted-foreground)]">UI</span></div>
+                <div id="berWidthLabel" class="text-[11px] text-[var(--muted-foreground)]">Bathtub @ KP4 / 1e-12</div>
+                <div class="font-mono font-semibold text-xs tabular-nums"><span id="berWidthTarget">--</span> / <span id="berWidth12">--</span> <span class="text-[var(--muted-foreground)]">UI</span></div>
               </div>
             </div>
             <!-- Right Horizontal BER Bathtub Canvas -->
-            <div class="lg:col-span-7" style="height: 195px;">
+            <div class="lg:col-span-7" style="height: 205px;">
               <canvas id="rxBathtubCanvas" class="w-full h-full rounded border border-[var(--border)]"></canvas>
             </div>
           </div>
@@ -2159,28 +2259,141 @@
     }
 
     // =========================================================================
-    // 1C. BROADCOM CONDOR SENSITIVITY & PRE/POST-FEC BER ESTIMATION ENGINE
+    // 1C. RX SERDES PROFILES, FEC TARGETS & PRE/POST-FEC BER ESTIMATION ENGINE
     // =========================================================================
-    const RX_SILICON_SENSITIVITY_PROFILES = {
-      broadcom_condor: {
-        key: 'broadcom_condor', badge: 'CONDOR 3nm',
-        name: 'Broadcom Condor (3nm 224G PAM4 DSP Class)',
-        slicerSensMvPpd: 4.5, rxNoiseRmsMv: 2.1, adcEnob: 6.8,
-        rxJitterFs: 115, mlsdEnabled: true, mlsdGainDb: 1.2, implPenaltyDb: 1.0,
+    const RX_SERDES_STORAGE_KEY = 'hfss3d_rx_serdes_profiles_v1';
+
+    const FEC_TARGETS = {
+      kp4: {
+        key: 'kp4',
+        name: 'KP4 RS(544,514) FEC (2.4e-4)',
+        shortName: 'KP4 FEC',
+        berLimit: 2.4e-4,
+        log10Limit: Math.log10(2.4e-4),
+        qReqPam4: 3.41,
+        qReqNrz: 3.49,
       },
-      broadcom_peregrine: {
-        key: 'broadcom_peregrine', badge: 'PEREGRINE 5nm',
-        name: 'Broadcom Peregrine (5nm 112G PAM4 DSP Class)',
-        slicerSensMvPpd: 6.0, rxNoiseRmsMv: 2.8, adcEnob: 6.3,
-        rxJitterFs: 155, mlsdEnabled: false, mlsdGainDb: 0.0, implPenaltyDb: 1.3,
+      concat_8023dj: {
+        key: 'concat_8023dj',
+        name: 'IEEE 802.3dj Concat FEC (1.0e-3)',
+        shortName: '802.3dj Concat',
+        berLimit: 1.0e-3,
+        log10Limit: -3.0,
+        qReqPam4: 3.00,
+        qReqNrz: 3.09,
       },
-      ieee_8023dj_ref: {
-        key: 'ieee_8023dj_ref', badge: '802.3dj REF',
-        name: 'IEEE 802.3dj Reference RX (Conservative Spec)',
-        slicerSensMvPpd: 8.0, rxNoiseRmsMv: 3.2, adcEnob: 6.5,
-        rxJitterFs: 180, mlsdEnabled: false, mlsdGainDb: 0.0, implPenaltyDb: 1.5,
+      pcie6_flit: {
+        key: 'pcie6_flit',
+        name: 'PCIe Gen6 FLIT FEC (1.0e-6)',
+        shortName: 'PCIe6 FLIT',
+        berLimit: 1.0e-6,
+        log10Limit: -6.0,
+        qReqPam4: 4.70,
+        qReqNrz: 4.75,
+      },
+      raw_1e12: {
+        key: 'raw_1e12',
+        name: 'Uncoded Raw Link (1.0e-12)',
+        shortName: 'Raw 1e-12',
+        berLimit: 1.0e-12,
+        log10Limit: -12.0,
+        qReqPam4: 7.00,
+        qReqNrz: 7.03,
       },
     };
+
+    function psdToMvRms(psdNvSqrtHz, frHz = 59e9) {
+      const psd = Math.max(0, Number(psdNvSqrtHz) || 0);
+      const bw = Math.max(1e6, Number(frHz) || 59e9);
+      return psd * 1e-6 * Math.sqrt(1.03 * bw);
+    }
+
+    function mvRmsToPsdNvSqrtHz(mvRms, frHz = 59e9) {
+      const v = Math.max(0, Number(mvRms) || 0);
+      const bw = Math.max(1e6, Number(frHz) || 59e9);
+      return (v * 1e6) / Math.sqrt(1.03 * bw);
+    }
+
+    const RX_SILICON_SENSITIVITY_PROFILES = {
+      broadcom_condor: {
+        key: 'broadcom_condor', badge: 'CONDOR 3nm', builtIn: true,
+        name: 'Broadcom Condor (3nm 224G PAM4 DSP Class)',
+        slicerSensMvPpd: 4.5, rxNoiseRmsMv: 2.1, noiseMode: 'mvrms', noisePsdNvSqrtHz: 8.5,
+        adcEnob: 6.8, rxJitterFs: 115, rxDjMui: 18,
+        mlsdEnabled: true, mlsdGainDb: 1.2, implPenaltyDb: 1.0, fecTarget: 'kp4',
+      },
+      marvell_nova: {
+        key: 'marvell_nova', badge: 'NOVA 224G', builtIn: true,
+        name: 'Marvell Spica / Nova Class (224G PAM4 DSP)',
+        slicerSensMvPpd: 5.0, rxNoiseRmsMv: 2.3, noiseMode: 'mvrms', noisePsdNvSqrtHz: 9.3,
+        adcEnob: 6.6, rxJitterFs: 125, rxDjMui: 20,
+        mlsdEnabled: true, mlsdGainDb: 1.0, implPenaltyDb: 1.1, fecTarget: 'kp4',
+      },
+      broadcom_peregrine: {
+        key: 'broadcom_peregrine', badge: 'PEREGRINE 5nm', builtIn: true,
+        name: 'Broadcom Peregrine (5nm 112G PAM4 DSP Class)',
+        slicerSensMvPpd: 6.0, rxNoiseRmsMv: 2.8, noiseMode: 'mvrms', noisePsdNvSqrtHz: 11.4,
+        adcEnob: 6.3, rxJitterFs: 155, rxDjMui: 25,
+        mlsdEnabled: false, mlsdGainDb: 0.0, implPenaltyDb: 1.3, fecTarget: 'kp4',
+      },
+      ieee_8023dj_ref: {
+        key: 'ieee_8023dj_ref', badge: '802.3dj REF', builtIn: true,
+        name: 'IEEE 802.3dj Reference RX (Conservative Spec)',
+        slicerSensMvPpd: 8.0, rxNoiseRmsMv: 3.2, noiseMode: 'mvrms', noisePsdNvSqrtHz: 13.0,
+        adcEnob: 6.5, rxJitterFs: 180, rxDjMui: 30,
+        mlsdEnabled: false, mlsdGainDb: 0.0, implPenaltyDb: 1.5, fecTarget: 'kp4',
+      },
+    };
+
+    function sanitizeRxSerdesProfile(raw, fallbackKey = 'custom_rx') {
+      const base = RX_SILICON_SENSITIVITY_PROFILES.broadcom_condor;
+      const key = String(raw?.key || fallbackKey).replace(/[^a-zA-Z0-9_-]/g, '_');
+      const name = String(raw?.name || 'Custom RX SerDes').trim() || 'Custom RX SerDes';
+      const builtIn = Boolean(raw?.builtIn && RX_SILICON_SENSITIVITY_PROFILES[key]);
+      const noiseMode = raw?.noiseMode === 'psd' ? 'psd' : 'mvrms';
+      const fecTarget = FEC_TARGETS[raw?.fecTarget] ? raw.fecTarget : 'kp4';
+      return {
+        key,
+        name,
+        badge: String(raw?.badge || (builtIn ? RX_SILICON_SENSITIVITY_PROFILES[key].badge : 'CUSTOM')),
+        builtIn,
+        slicerSensMvPpd: Math.max(0.1, Math.min(50, Number(raw?.slicerSensMvPpd ?? base.slicerSensMvPpd))),
+        rxNoiseRmsMv: Math.max(0.1, Math.min(30, Number(raw?.rxNoiseRmsMv ?? base.rxNoiseRmsMv))),
+        noiseMode,
+        noisePsdNvSqrtHz: Math.max(0.5, Math.min(100, Number(raw?.noisePsdNvSqrtHz ?? base.noisePsdNvSqrtHz))),
+        adcEnob: Math.max(3.5, Math.min(12, Number(raw?.adcEnob ?? base.adcEnob))),
+        rxJitterFs: Math.max(0, Math.min(1000, Number(raw?.rxJitterFs ?? base.rxJitterFs))),
+        rxDjMui: Math.max(0, Math.min(400, Number(raw?.rxDjMui ?? base.rxDjMui))),
+        mlsdEnabled: Boolean(raw?.mlsdEnabled ?? base.mlsdEnabled),
+        mlsdGainDb: Math.max(0, Math.min(5, Number(raw?.mlsdGainDb ?? base.mlsdGainDb))),
+        implPenaltyDb: Math.max(0, Math.min(8, Number(raw?.implPenaltyDb ?? base.implPenaltyDb))),
+        fecTarget,
+      };
+    }
+
+    function loadCustomRxSerdesProfiles() {
+      try {
+        const raw = localStorage.getItem(RX_SERDES_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return {};
+        const out = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          out[k] = sanitizeRxSerdesProfile({ ...v, key: k, builtIn: false }, k);
+        }
+        return out;
+      } catch {
+        return {};
+      }
+    }
+
+    function saveCustomRxSerdesProfiles(map) {
+      try {
+        localStorage.setItem(RX_SERDES_STORAGE_KEY, JSON.stringify(map));
+      } catch {
+        // Ignore storage quota / private-mode errors gracefully
+      }
+    }
 
     function log10Q(x) {
       if (!Number.isFinite(x)) return -30;
@@ -2237,7 +2450,11 @@
     function computeBerEstimation(rxRes, tdTx, txCfg, rxCfg, sensCfg) {
       const { modulation = 'PAM4', txSwingMv = 800 } = txCfg;
       const { uiSec, uiPs, samplesPerUI } = tdTx;
-      const { slicerSensMvPpd = 4.5, rxJitterFs = 115, mlsdEnabled = true, mlsdGainDb = 1.2, implPenaltyDb = 1.0 } = sensCfg;
+      const {
+        slicerSensMvPpd = 4.5, rxJitterFs = 115, rxDjMui = 0,
+        mlsdEnabled = true, mlsdGainDb = 1.2, implPenaltyDb = 1.0, fecTarget = 'kp4',
+      } = sensCfg;
+      const targetSpec = FEC_TARGETS[fecTarget] || FEC_TARGETS.kp4;
       const halfSwing = txSwingMv * 0.5, levelDiv = modulation === 'PAM4' ? 3 : 1, sigmaX2 = modulation === 'PAM4' ? 5 / 9 : 1.0;
       const pAfterFFE = rxRes.pAfterFFE, peakIdx = rxRes.peakFfeIdx;
       const yMainPeak = Math.max(1e-6, pAfterFFE[peakIdx]);
@@ -2248,8 +2465,10 @@
       const netPenaltyLin = Math.pow(10, (implPenaltyDb - (mlsdEnabled ? mlsdGainDb : 0)) / 20);
       const sensHalfMv = slicerSensMvPpd * 0.5;
       const rjUI = (rxJitterFs * 1e-15) / Math.max(1e-13, uiSec);
+      const djUI = Math.max(0, Math.min(0.45, (Number(rxDjMui) || 0) * 1e-3));
+      const grayMult = (modulation === 'PAM4' ? 0.75 : 1.0) * dfeBurstMult;
 
-      const evalAtPhase = (phaseUI) => {
+      const evalIntrinsic = (phaseUI) => {
         const cIdx = peakIdx + phaseUI * samplesPerUI;
         const mVal = sampleLin(pAfterFFE, cIdx);
         const halfEyeMv = (mVal / levelDiv) * halfSwing;
@@ -2266,9 +2485,26 @@
         const jitterRmsMv = Math.abs(dv) * Math.sqrt(sigmaX2) * rjUI * halfSwing;
         const sigmaTotMv = Math.hypot(rxRes.postNoiseRmsMv, isiRmsMv, jitterRmsMv) * netPenaltyLin;
         const qEff = effHalfEyeMv / Math.max(1e-5, sigmaTotMv);
-        const grayMult = (modulation === 'PAM4' ? 0.75 : 1.0) * dfeBurstMult;
         const log10Ber = Math.min(-0.301, log10Q(qEff) + Math.log10(grayMult));
         return { phaseUI, halfEyeMv, effHalfEyeMv, sigmaTotMv, qEff, log10Ber, ber: Math.pow(10, Math.max(-300, log10Ber)) };
+      };
+
+      const evalAtPhase = (phaseUI) => {
+        if (djUI <= 1e-6) return evalIntrinsic(phaseUI);
+        const pL = evalIntrinsic(phaseUI - 0.5 * djUI);
+        const pR = evalIntrinsic(phaseUI + 0.5 * djUI);
+        const maxLog = Math.max(pL.log10Ber, pR.log10Ber);
+        const sumTerm = 0.5 * (Math.pow(10, Math.max(-50, pL.log10Ber - maxLog)) + Math.pow(10, Math.max(-50, pR.log10Ber - maxLog)));
+        const log10Ber = Math.min(-0.301, maxLog + Math.log10(Math.max(1e-300, sumTerm)));
+        return {
+          phaseUI,
+          halfEyeMv: Math.min(pL.halfEyeMv, pR.halfEyeMv),
+          effHalfEyeMv: Math.min(pL.effHalfEyeMv, pR.effHalfEyeMv),
+          sigmaTotMv: Math.max(pL.sigmaTotMv, pR.sigmaTotMv),
+          qEff: Math.min(pL.qEff, pR.qEff),
+          log10Ber,
+          ber: Math.pow(10, Math.max(-300, log10Ber)),
+        };
       };
 
       const bathtub = [];
@@ -2281,7 +2517,7 @@
       const opt = best;
       const log10PreBer = opt.log10Ber;
       const log10PostKp4 = computePostFecKP4Log10Ber(opt.ber, dfeBurstMult);
-      const preConcatEquiv = Math.pow(10, Math.min(-0.3, log10Q(opt.qEff * 1.18) + Math.log10((modulation === 'PAM4' ? 0.75 : 1.0) * dfeBurstMult)));
+      const preConcatEquiv = Math.pow(10, Math.min(-0.3, log10Q(opt.qEff * 1.18) + Math.log10(grayMult)));
       const log10PostConcat = computePostFecKP4Log10Ber(preConcatEquiv, 1.05);
 
       const widthAtLogBer = (targetLog) => {
@@ -2291,28 +2527,40 @@
         }
         return lo === null ? 0 : (bathtub[hi].phaseUI - bathtub[lo].phaseUI);
       };
-      const widthAt1e4UI = widthAtLogBer(-3.62), widthAt1e12UI = widthAtLogBer(-12.0);
-      const qReqKp4 = modulation === 'PAM4' ? 3.41 : 3.49;
+      const widthAt1e4UI = widthAtLogBer(FEC_TARGETS.kp4.log10Limit);
+      const widthAt1e6UI = widthAtLogBer(-6.0);
+      const widthAt1e12UI = widthAtLogBer(-12.0);
+      const widthAtTargetUI = widthAtLogBer(targetSpec.log10Limit);
+      const qReqKp4 = modulation === 'PAM4' ? FEC_TARGETS.kp4.qReqPam4 : FEC_TARGETS.kp4.qReqNrz;
+      const qReqTarget = modulation === 'PAM4' ? targetSpec.qReqPam4 : targetSpec.qReqNrz;
       const snrMarginKp4Db = 20 * Math.log10(Math.max(1e-4, opt.qEff) / qReqKp4);
+      const snrMarginTargetDb = 20 * Math.log10(Math.max(1e-4, opt.qEff) / qReqTarget);
+      const targetPass = log10PreBer <= targetSpec.log10Limit;
       let status = 'FAIL';
-      if (log10PreBer <= -12) status = 'ERROR-FREE RAW';
-      else if (log10PreBer <= Math.log10(2.4e-4)) status = 'KP4 FEC PASS';
-      else if (log10PreBer <= -3.0) status = '802.3dj CONCAT PASS';
+      if (log10PreBer <= -12.0) status = 'ERROR-FREE RAW';
+      else if (targetPass) status = `${targetSpec.shortName.toUpperCase()} PASS`;
+      else if (log10PreBer <= -3.0 && targetSpec.key !== 'concat_8023dj') status = 'FAIL TARGET';
 
       return {
         optPhaseUI: opt.phaseUI, halfEyeMv: opt.halfEyeMv, fullEyeMv: opt.halfEyeMv * 2,
-        slicerSensMvPpd, sensMarginMvPpd: Math.max(0, opt.halfEyeMv * 2 - slicerSensMvPpd),
+        slicerSensMvPpd, rxDjMui: djUI * 1e3,
+        sensMarginMvPpd: Math.max(0, opt.halfEyeMv * 2 - slicerSensMvPpd),
         sigmaTotMv: opt.sigmaTotMv, qEff: opt.qEff, qFactorDb: 20 * Math.log10(Math.max(1e-4, opt.qEff)),
         log10PreBer, preFecBer: opt.ber, preFecStr: formatBerScientific(log10PreBer),
         log10PostKp4, postKp4Str: formatBerScientific(log10PostKp4),
         log10PostConcat, postConcatStr: formatBerScientific(log10PostConcat),
-        snrMarginKp4Db, widthAt1e4UI, widthAt1e4Ps: widthAt1e4UI * uiPs,
-        widthAt1e12UI, widthAt1e12Ps: widthAt1e12UI * uiPs, status, bathtub,
+        snrMarginKp4Db, snrMarginTargetDb,
+        fecTargetKey: targetSpec.key, fecTargetName: targetSpec.name, fecTargetShort: targetSpec.shortName,
+        fecTargetBer: targetSpec.berLimit, fecTargetLog10Ber: targetSpec.log10Limit, targetPass,
+        widthAt1e4UI, widthAt1e4Ps: widthAt1e4UI * uiPs,
+        widthAt1e6UI, widthAt1e12UI, widthAt1e12Ps: widthAt1e12UI * uiPs,
+        widthAtTargetUI, widthAtTargetPs: widthAtTargetUI * uiPs,
+        status, bathtub,
       };
     }
 
     const initPreset = makePreset('56g_pam4');
-    const initSens = RX_SILICON_SENSITIVITY_PROFILES.broadcom_condor;
+    const initSens = { ...RX_SILICON_SENSITIVITY_PROFILES.broadcom_condor };
     const state = {
       blocks: initPreset.blocks,
       selectedBlockId: 'tx_via',
@@ -2324,6 +2572,7 @@
         dfeManualB: [...IEEE8023DJ_RX_PRESETS.kr_cr_200g.dfeManualB],
       },
       sens: { ...initSens },
+      customRxSerdes: loadCustomRxSerdesProfiles(),
       solver: { fMaxGHz: 64, nFreq: 512, z0: 50, windowType: 'tukey' },
       view3d: {
         yaw: -0.62, pitch: 0.42, dist: 16.5, panX: 0, panY: 0,
@@ -2394,8 +2643,24 @@
       runRxEqualization();
     }
 
+    function getActiveRxFilterHz() {
+      const fbHz = state.sim.td
+        ? state.sim.td.baudGHz * 1e9
+        : (state.tx.dataRateGbps / (state.tx.modulation === 'PAM4' ? 2 : 1)) * 1e9;
+      return Math.max(1e9, fbHz * (state.rx.frRatio || 0.556));
+    }
+
     function runRxEqualization() {
       if (!state.sim.freq || !state.sim.td) return;
+      const frHz = getActiveRxFilterHz();
+      if (state.sens.noiseMode === 'psd') {
+        state.sens.rxNoiseRmsMv = psdToMvRms(state.sens.noisePsdNvSqrtHz, frHz);
+        state.rx.noisePsdMvRms = state.sens.rxNoiseRmsMv;
+      } else {
+        state.rx.noisePsdMvRms = state.sens.rxNoiseRmsMv;
+        state.sens.noisePsdNvSqrtHz = mvRmsToPsdNvSqrtHz(state.sens.rxNoiseRmsMv, frHz);
+      }
+      state.rx.adcEnob = state.sens.adcEnob;
       state.sim.rxRes = computeRxEqualization8023dj(
         state.sim.freq,
         state.sim.td,
@@ -3945,6 +4210,8 @@
       document.querySelectorAll('.page-nav-btn').forEach((btn) => {
         btn.addEventListener('click', () => setActivePage(btn.dataset.page));
       });
+      document.getElementById('btnOpenRxSerdes')?.addEventListener('click', () => openRxSerdesMenu());
+      document.getElementById('kpiBerCard')?.addEventListener('click', () => openRxSerdesMenu());
 
       bindRxEvents();
       document.getElementById('btnThemeToggle')?.addEventListener('click', (e) => {
@@ -3952,6 +4219,16 @@
         e.target.textContent = isLight ? 'Dark Mode' : 'Light Mode';
         window.dispatchEvent(new Event('themechange'));
       });
+    }
+
+    function openRxSerdesMenu() {
+      setActivePage('rxeq');
+      const card = document.getElementById('rxSerdesMenuCard');
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        card.classList.add('border-[var(--primary)]');
+        setTimeout(() => card.classList.remove('border-[var(--primary)]'), 1200);
+      }
     }
 
     function setActivePage(page) {
@@ -3976,8 +4253,80 @@
     }
 
     // =========================================================================
-    // 9. IEEE 802.3dj RECEIVER EQUALIZATION UI & 4-CHART VISUALIZER
+    // 9. IEEE 802.3dj RECEIVER EQUALIZATION UI, MODIFIABLE RX SERDES MENU & CHARTS
     // =========================================================================
+    function getAllRxSerdesProfiles() {
+      return { ...RX_SILICON_SENSITIVITY_PROFILES, ...state.customRxSerdes };
+    }
+
+    let rxSerdesStatusTimer = null;
+    function showRxSerdesStatus(msg, isError = false) {
+      const el = document.getElementById('rxSerdesStatus');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden', 'border-[var(--success)]', 'text-[var(--success)]', 'border-[var(--error)]', 'text-[var(--error)]');
+      el.classList.add(isError ? 'border-[var(--error)]' : 'border-[var(--success)]', isError ? 'text-[var(--error)]' : 'text-[var(--success)]');
+      if (rxSerdesStatusTimer) clearTimeout(rxSerdesStatusTimer);
+      rxSerdesStatusTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function populateRxSerdesSelect() {
+      const sel = document.getElementById('rxSensProfile');
+      if (!sel) return;
+      const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const builtInOpts = Object.values(RX_SILICON_SENSITIVITY_PROFILES)
+        .map((p) => `<option value="${esc(p.key)}">${esc(p.name)}</option>`)
+        .join('');
+      const customList = Object.values(state.customRxSerdes || {});
+      const customGroup = customList.length > 0
+        ? `<optgroup label="Saved Custom RX SerDes">${customList.map((p) => `<option value="${esc(p.key)}">${esc(p.name)} [Custom]</option>`).join('')}</optgroup>`
+        : '';
+      sel.innerHTML = `<optgroup label="Built-In Silicon Classes">${builtInOpts}</optgroup>${customGroup}`;
+      if (getAllRxSerdesProfiles()[state.sens.key]) {
+        sel.value = state.sens.key;
+      }
+    }
+
+    function syncNoiseModeControls() {
+      const sn = state.sens;
+      const isPsd = sn.noiseMode === 'psd';
+      const frHz = getActiveRxFilterHz();
+      const frGHz = frHz / 1e9;
+      const btnMv = document.getElementById('btnNoiseModeMv');
+      const btnPsd = document.getElementById('btnNoiseModePsd');
+      if (btnMv && btnPsd) {
+        btnMv.className = `px-1.5 py-0.5 rounded cursor-pointer ${!isPsd ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}`;
+        btnPsd.className = `px-1.5 py-0.5 rounded cursor-pointer ${isPsd ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'}`;
+      }
+      const rng = document.getElementById('rxSerdesNoise');
+      const num = document.getElementById('rxSerdesNoiseNum');
+      const equiv = document.getElementById('rxSerdesNoiseEquiv');
+      if (rng && num) {
+        if (isPsd) {
+          rng.min = '1.0'; rng.max = '40.0'; rng.step = '0.2';
+          num.min = '0.5'; num.max = '100.0'; num.step = '0.1';
+          rng.value = Math.min(40, Math.max(1, sn.noisePsdNvSqrtHz)).toFixed(1);
+          num.value = sn.noisePsdNvSqrtHz.toFixed(1);
+          const mv = psdToMvRms(sn.noisePsdNvSqrtHz, frHz);
+          if (equiv) equiv.textContent = `= ${mv.toFixed(2)} mVrms integrated @ f_r = ${frGHz.toFixed(1)} GHz`;
+        } else {
+          rng.min = '0.3'; rng.max = '12.0'; rng.step = '0.1';
+          num.min = '0.1'; num.max = '30.0'; num.step = '0.1';
+          rng.value = Math.min(12, Math.max(0.3, sn.rxNoiseRmsMv)).toFixed(2);
+          num.value = sn.rxNoiseRmsMv.toFixed(2);
+          const psd = mvRmsToPsdNvSqrtHz(sn.rxNoiseRmsMv, frHz);
+          if (equiv) equiv.textContent = `≈ ${psd.toFixed(1)} nV/√Hz @ f_r = ${frGHz.toFixed(1)} GHz`;
+        }
+      }
+      // Keep Section 1 AFE noise & ENOB synchronized
+      const sec1Noise = document.getElementById('rxNoiseMv');
+      const sec1NoiseOut = document.getElementById('rxNoiseOut');
+      if (sec1Noise && sec1NoiseOut) {
+        sec1Noise.value = Math.min(10, Math.max(0.5, state.rx.noisePsdMvRms));
+        sec1NoiseOut.textContent = `${state.rx.noisePsdMvRms.toFixed(2)} mV`;
+      }
+    }
+
     function syncRxInputsFromState() {
       const rx = state.rx;
       const sn = state.sens;
@@ -3989,10 +4338,8 @@
       document.getElementById('rxG2Out').textContent = `${rx.g2Db} dB`;
       document.getElementById('rxFrRatio').value = rx.frRatio;
       document.getElementById('rxFrOut').textContent = rx.frRatio.toFixed(3);
-      document.getElementById('rxAdcEnob').value = rx.adcEnob;
-      document.getElementById('rxEnobOut').textContent = `${rx.adcEnob.toFixed(1)} bit`;
-      document.getElementById('rxNoiseMv').value = rx.noisePsdMvRms;
-      document.getElementById('rxNoiseOut').textContent = `${rx.noisePsdMvRms.toFixed(1)} mV`;
+      document.getElementById('rxAdcEnob').value = sn.adcEnob;
+      document.getElementById('rxEnobOut').textContent = `${sn.adcEnob.toFixed(1)} bit`;
       document.getElementById('rxFfePre').value = rx.ffePreTaps;
       document.getElementById('rxFfePreOut').textContent = String(rx.ffePreTaps);
       document.getElementById('rxFfePost').value = rx.ffePostTaps;
@@ -4006,18 +4353,29 @@
       document.getElementById('rxDfeBmax').value = rx.dfeBMax;
       document.getElementById('rxDfeBmaxOut').textContent = rx.dfeBMax.toFixed(2);
       document.getElementById('rxDfeAuto').checked = rx.dfeAuto;
-      // Silicon Sensitivity & BER controls
-      document.getElementById('rxSensProfile').value = sn.key || 'broadcom_condor';
-      document.getElementById('rxSensClassBadge').textContent = sn.badge || 'CONDOR 3nm';
-      document.getElementById('rxSensMv').value = sn.slicerSensMvPpd;
-      document.getElementById('rxSensMvOut').textContent = `${sn.slicerSensMvPpd.toFixed(1)} mV`;
-      document.getElementById('rxJitterFs').value = sn.rxJitterFs;
-      document.getElementById('rxJitterFsOut').textContent = `${sn.rxJitterFs} fs`;
-      document.getElementById('rxMlsdGain').value = sn.mlsdGainDb;
-      document.getElementById('rxMlsdOut').textContent = `+${sn.mlsdGainDb.toFixed(1)} dB`;
-      document.getElementById('rxImplPen').value = sn.implPenaltyDb;
-      document.getElementById('rxImplPenOut').textContent = `${sn.implPenaltyDb.toFixed(1)} dB`;
-      document.getElementById('rxMlsdEnabled').checked = sn.mlsdEnabled;
+
+      // Modifiable RX SerDes Menu & BER controls
+      populateRxSerdesSelect();
+      document.getElementById('rxSensClassBadge').textContent = sn.badge || (sn.builtIn ? 'SILICON' : 'CUSTOM');
+      document.getElementById('rxSensName').value = sn.name || '';
+      document.getElementById('rxFecTarget').value = sn.fecTarget || 'kp4';
+      document.getElementById('btnRxSerdesDelete').disabled = Boolean(sn.builtIn);
+
+      document.getElementById('rxSensMv').value = Math.min(20, Math.max(0.5, sn.slicerSensMvPpd));
+      document.getElementById('rxSensMvNum').value = sn.slicerSensMvPpd.toFixed(1);
+      document.getElementById('rxSerdesEnob').value = Math.min(9.0, Math.max(4.0, sn.adcEnob));
+      document.getElementById('rxSerdesEnobNum').value = sn.adcEnob.toFixed(1);
+      document.getElementById('rxJitterFs').value = Math.min(450, Math.max(20, sn.rxJitterFs));
+      document.getElementById('rxJitterFsNum').value = Math.round(sn.rxJitterFs);
+      document.getElementById('rxDjMui').value = Math.min(200, Math.max(0, sn.rxDjMui || 0));
+      document.getElementById('rxDjMuiNum').value = Math.round(sn.rxDjMui || 0);
+      document.getElementById('rxMlsdGain').value = Math.min(3.0, Math.max(0.0, sn.mlsdGainDb));
+      document.getElementById('rxMlsdGainNum').value = sn.mlsdGainDb.toFixed(1);
+      document.getElementById('rxImplPen').value = Math.min(4.0, Math.max(0.0, sn.implPenaltyDb));
+      document.getElementById('rxImplPenNum').value = sn.implPenaltyDb.toFixed(1);
+      document.getElementById('rxMlsdEnabled').checked = Boolean(sn.mlsdEnabled);
+
+      syncNoiseModeControls();
       renderRxDfeManualSliders();
     }
 
@@ -4082,28 +4440,49 @@
       document.getElementById('rxKpiDfeB1').textContent = state.rx.dfeEnabled && rxRes.dfeTaps.length > 0 ? rxRes.dfeTaps[0].toFixed(3) : 'Off';
       document.getElementById('rxKpiEW').textContent = rxRes.eyeWidthUI.toFixed(2);
 
-      // Update Broadcom Condor BER Estimation Telemetry
+      // Keep Noise PSD / mVrms conversion readout fresh with active f_r
+      syncNoiseModeControls();
+
+      // Update BER Estimation Telemetry (Page 2 + Page 1 live KPI)
       if (ber) {
-        document.getElementById('berProfileLabel').textContent = `${state.sens.name}${state.sens.mlsdEnabled ? ' + MLSD' : ''}`;
+        const shortName = state.sens.name.length > 36 ? `${state.sens.name.slice(0, 35)}…` : state.sens.name;
+        document.getElementById('berProfileLabel').textContent =
+          `${shortName} · DJ=${Math.round(ber.rxDjMui)}mUI${state.sens.mlsdEnabled ? ' · MLSD' : ''}`;
         const vBadge = document.getElementById('berVerdictBadge');
         vBadge.textContent = ber.status;
-        const okBer = ber.status !== 'FAIL';
-        vBadge.className = `font-mono text-[11px] font-semibold px-2 py-0.5 rounded border ${
-          ber.status === 'ERROR-FREE RAW' || ber.status === 'KP4 FEC PASS'
+        vBadge.className = `font-mono text-[11px] font-semibold px-2 py-0.5 rounded border shrink-0 ${
+          ber.targetPass
             ? 'border-[var(--success)] text-[var(--success)]'
-            : okBer ? 'border-[var(--warning)] text-[var(--warning)]' : 'border-[var(--error)] text-[var(--error)]'
+            : ber.status === 'FAIL TARGET'
+              ? 'border-[var(--warning)] text-[var(--warning)]'
+              : 'border-[var(--error)] text-[var(--error)]'
         }`;
         document.getElementById('berPreVal').textContent = ber.preFecStr;
         document.getElementById('berPostKp4Val').textContent = ber.postKp4Str;
         document.getElementById('berPostKp4Val').className = `font-mono font-bold text-sm tabular-nums ${ber.log10PostKp4 <= -15 ? 'text-[var(--success)]' : 'text-[var(--warning)]'}`;
         document.getElementById('berPostConcatVal').textContent = ber.postConcatStr;
         document.getElementById('berPostConcatVal').className = `font-mono font-semibold text-sm tabular-nums ${ber.log10PostConcat <= -15 ? 'text-[var(--success)]' : 'text-[var(--warning)]'}`;
+        document.getElementById('berMarginLabel').textContent = `Q-Factor / ${ber.fecTargetShort} Margin`;
         document.getElementById('berQVal').textContent = ber.qEff.toFixed(2);
-        document.getElementById('berMarginVal').textContent = `${ber.snrMarginKp4Db >= 0 ? '+' : ''}${ber.snrMarginKp4Db.toFixed(1)}`;
+        document.getElementById('berMarginVal').textContent = `${ber.snrMarginTargetDb >= 0 ? '+' : ''}${ber.snrMarginTargetDb.toFixed(1)}`;
         document.getElementById('berSensMargin').textContent = `${ber.sensMarginMvPpd.toFixed(1)}`;
         document.getElementById('berSensFloor').textContent = state.sens.slicerSensMvPpd.toFixed(1);
-        document.getElementById('berWidthKp4').textContent = ber.widthAt1e4UI.toFixed(2);
+        document.getElementById('berWidthLabel').textContent = `Bathtub @ ${ber.fecTargetShort} / 1e-12`;
+        document.getElementById('berWidthTarget').textContent = ber.widthAtTargetUI.toFixed(2);
         document.getElementById('berWidth12').textContent = ber.widthAt1e12UI.toFixed(2);
+
+        // Sync Page 1 clickable Est. BER KPI Card
+        const kpiPre = document.getElementById('kpiBerPre');
+        const kpiProf = document.getElementById('kpiBerProfile');
+        const kpiVerd = document.getElementById('kpiBerVerdict');
+        if (kpiPre) kpiPre.textContent = ber.preFecStr;
+        if (kpiProf) kpiProf.textContent = state.sens.badge || state.sens.name.split(' ')[0];
+        if (kpiVerd) {
+          kpiVerd.textContent = ber.targetPass ? 'PASS' : 'FAIL';
+          kpiVerd.className = `font-mono text-[9px] px-1 rounded border shrink-0 ${
+            ber.targetPass ? 'border-[var(--success)] text-[var(--success)]' : 'border-[var(--error)] text-[var(--error)]'
+          }`;
+        }
       }
 
       // Floating reflection bank discovery readout
@@ -4122,7 +4501,7 @@
 
       // Populate compact Auto-Solved Tap Table
       const tbl = document.getElementById('rxTapsTable');
-      const dfeCols = state.rx.dfeEnabled ? rxRes.dfeTaps.map((b, i) => `<td class="px-1.5 py-0.5 text-right text-[var(--warning)] font-semibold">${b.toFixed(3)}</td>`).join('') : '';
+      const dfeCols = state.rx.dfeEnabled ? rxRes.dfeTaps.map((b) => `<td class="px-1.5 py-0.5 text-right text-[var(--warning)] font-semibold">${b.toFixed(3)}</td>`).join('') : '';
       const dfeHdr = state.rx.dfeEnabled ? rxRes.dfeTaps.map((_, i) => `<th class="px-1.5 py-0.5 text-right text-[var(--warning)]">b${i + 1}</th>`).join('') : '';
       tbl.innerHTML = `
         <table class="w-full text-[11px] font-mono border-collapse">
@@ -4169,7 +4548,7 @@
     }
 
     function drawRxBathtubChart(th, ber, td) {
-      const p = prepCanvas('rxBathtubCanvas', 480, 195);
+      const p = prepCanvas('rxBathtubCanvas', 480, 205);
       if (!p) return;
       const { ctx, w, h } = p;
       ctx.fillStyle = th.bg; ctx.fillRect(0, 0, w, h);
@@ -4177,18 +4556,21 @@
       const yMin = -16, yMax = 0;
       const { toX, toY } = drawAxes(ctx, w, h, th, pad, -0.5, 0.5, yMin, yMax, 'Sampling Phase Offset (UI)', 'log10(Pre-FEC BER)', (v) => v.toFixed(2), (v) => `1e${Math.round(v)}`);
 
-      // Horizontal FEC threshold reference lines
-      const drawRefLine = (logVal, color, label) => {
+      // Horizontal FEC threshold reference lines (active target emphasized)
+      const drawRefLine = (logVal, color, label, isTarget = false) => {
         const py = toY(logVal);
-        ctx.strokeStyle = color; ctx.lineWidth = 1.1; ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = color; ctx.lineWidth = isTarget ? 1.6 : 1.0; ctx.setLineDash(isTarget ? [6, 3] : [3, 4]);
         ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(w - pad.r, py); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = color; ctx.font = '10px monospace'; ctx.textAlign = 'right';
-        ctx.fillText(label, w - pad.r - 4, py - 3);
+        ctx.fillStyle = color; ctx.font = isTarget ? 'bold 10px monospace' : '10px monospace'; ctx.textAlign = 'right';
+        ctx.fillText(isTarget ? `TARGET: ${label}` : label, w - pad.r - 4, py - 3);
       };
-      drawRefLine(-3.0, th.chart3, '802.3dj Concat (1e-3)');
-      drawRefLine(-3.62, th.chart5, 'KP4 RS-544 (2.4e-4)');
-      drawRefLine(-12.0, th.chart2, 'Error-Free (1e-12)');
+      drawRefLine(-3.0, th.chart3, '802.3dj Concat (1e-3)', ber.fecTargetKey === 'concat_8023dj');
+      drawRefLine(FEC_TARGETS.kp4.log10Limit, th.chart5, 'KP4 RS-544 (2.4e-4)', ber.fecTargetKey === 'kp4');
+      if (ber.fecTargetKey === 'pcie6_flit') {
+        drawRefLine(-6.0, th.chart4, 'PCIe6 FLIT (1e-6)', true);
+      }
+      drawRefLine(-12.0, th.chart2, 'Error-Free (1e-12)', ber.fecTargetKey === 'raw_1e12');
 
       // Bathtub Curve
       ctx.strokeStyle = th.primary; ctx.lineWidth = 2.2;
@@ -4203,12 +4585,12 @@
       // Optimal CDR phase marker
       const ox = toX(ber.optPhaseUI);
       const oy = toY(Math.max(yMin, Math.min(yMax, ber.log10PreBer)));
-      ctx.fillStyle = th.chart2;
+      ctx.fillStyle = ber.targetPass ? th.chart2 : th.chart4;
       ctx.beginPath(); ctx.arc(ox, oy, 4.2, 0, Math.PI * 2); ctx.fill();
 
       drawLegend(ctx, pad, [
-        { label: `Bathtub (${state.sens.badge || 'Condor'})`, color: th.primary },
-        { label: `Opt=${ber.preFecStr} @ ${ber.optPhaseUI >= 0 ? '+' : ''}${ber.optPhaseUI.toFixed(2)} UI`, color: th.chart2 },
+        { label: `Bathtub (${state.sens.badge || 'RX'} · DJ=${Math.round(ber.rxDjMui)}mUI)`, color: th.primary },
+        { label: `Opt=${ber.preFecStr} @ ${ber.optPhaseUI >= 0 ? '+' : ''}${ber.optPhaseUI.toFixed(2)} UI`, color: ber.targetPass ? th.chart2 : th.chart4 },
       ], th);
     }
 
@@ -4408,7 +4790,12 @@
       document.getElementById('rxPresetSelect').addEventListener('change', (e) => {
         const pr = IEEE8023DJ_RX_PRESETS[e.target.value];
         if (!pr) return;
-        state.rx = { ...pr, dfeManualB: [...pr.dfeManualB] };
+        state.rx = {
+          ...pr,
+          noisePsdMvRms: state.sens.rxNoiseRmsMv,
+          adcEnob: state.sens.adcEnob,
+          dfeManualB: [...pr.dfeManualB],
+        };
         syncRxInputsFromState();
         runRxEqualization();
       });
@@ -4417,7 +4804,6 @@
         const sel = document.getElementById('presetSelect');
         sel.value = '200g_8023dj';
         sel.dispatchEvent(new Event('change'));
-        // Auto-optimize CTLE for the 200G/lane channel
         const opt = optimizeRxCTLE8023dj(state.sim.freq, state.sim.td, { ...state.tx, windowType: state.solver.windowType }, state.rx);
         state.rx.ctleEnabled = true; state.rx.g1Db = opt.g1Db; state.rx.g2Db = opt.g2Db;
         syncRxInputsFromState();
@@ -4443,8 +4829,25 @@
       bindRx('rxG1', (e) => { state.rx.g1Db = parseInt(e.target.value, 10); document.getElementById('rxG1Out').textContent = `${state.rx.g1Db} dB`; runRxEqualization(); });
       bindRx('rxG2', (e) => { state.rx.g2Db = parseInt(e.target.value, 10); document.getElementById('rxG2Out').textContent = `${state.rx.g2Db} dB`; runRxEqualization(); });
       bindRx('rxFrRatio', (e) => { state.rx.frRatio = parseFloat(e.target.value); document.getElementById('rxFrOut').textContent = state.rx.frRatio.toFixed(3); runRxEqualization(); });
-      bindRx('rxAdcEnob', (e) => { state.rx.adcEnob = parseFloat(e.target.value); document.getElementById('rxEnobOut').textContent = `${state.rx.adcEnob.toFixed(1)} bit`; runRxEqualization(); });
-      bindRx('rxNoiseMv', (e) => { state.rx.noisePsdMvRms = parseFloat(e.target.value); document.getElementById('rxNoiseOut').textContent = `${state.rx.noisePsdMvRms.toFixed(1)} mV`; runRxEqualization(); });
+
+      // Section 1 ENOB & Noise sliders stay synced with Section 4 RX SerDes Menu
+      bindRx('rxAdcEnob', (e) => {
+        const v = parseFloat(e.target.value);
+        state.sens.adcEnob = v;
+        state.rx.adcEnob = v;
+        document.getElementById('rxEnobOut').textContent = `${v.toFixed(1)} bit`;
+        document.getElementById('rxSerdesEnob').value = Math.min(9.0, Math.max(4.0, v));
+        document.getElementById('rxSerdesEnobNum').value = v.toFixed(1);
+        runRxEqualization();
+      });
+      bindRx('rxNoiseMv', (e) => {
+        const v = parseFloat(e.target.value);
+        state.sens.noiseMode = 'mvrms';
+        state.sens.rxNoiseRmsMv = v;
+        state.rx.noisePsdMvRms = v;
+        runRxEqualization();
+      });
+
       bindRx('rxFfePre', (e) => { state.rx.ffePreTaps = parseInt(e.target.value, 10); document.getElementById('rxFfePreOut').textContent = String(state.rx.ffePreTaps); runRxEqualization(); });
       bindRx('rxFfePost', (e) => { state.rx.ffePostTaps = parseInt(e.target.value, 10); document.getElementById('rxFfePostOut').textContent = String(state.rx.ffePostTaps); runRxEqualization(); });
       bindRx('rxFloatBanks', (e) => { state.rx.floatBanks = parseInt(e.target.value, 10); document.getElementById('rxFloatBanksOut').textContent = String(state.rx.floatBanks); runRxEqualization(); });
@@ -4454,21 +4857,215 @@
       bindRx('rxDfeBmax', (e) => { state.rx.dfeBMax = parseFloat(e.target.value); document.getElementById('rxDfeBmaxOut').textContent = state.rx.dfeBMax.toFixed(2); renderRxDfeManualSliders(); runRxEqualization(); });
       bindRxChg('rxDfeAuto', (e) => { state.rx.dfeAuto = e.target.checked; renderRxDfeManualSliders(); runRxEqualization(); });
 
-      // Silicon Sensitivity & BER Model (Broadcom Condor / Peregrine / 802.3dj Ref)
+      // ===== 4. MODIFIABLE RX SERDES MENU & BER CONTROLS =====
       bindRxChg('rxSensProfile', (e) => {
-        const sp = RX_SILICON_SENSITIVITY_PROFILES[e.target.value];
+        const sp = getAllRxSerdesProfiles()[e.target.value];
         if (!sp) return;
-        state.sens = { ...sp };
-        state.rx.noisePsdMvRms = sp.rxNoiseRmsMv;
-        state.rx.adcEnob = sp.adcEnob;
+        state.sens = sanitizeRxSerdesProfile(sp, sp.key);
+        state.rx.noisePsdMvRms = state.sens.rxNoiseRmsMv;
+        state.rx.adcEnob = state.sens.adcEnob;
         syncRxInputsFromState();
         runRxEqualization();
       });
-      bindRx('rxSensMv', (e) => { state.sens.slicerSensMvPpd = parseFloat(e.target.value); document.getElementById('rxSensMvOut').textContent = `${state.sens.slicerSensMvPpd.toFixed(1)} mV`; runRxEqualization(); });
-      bindRx('rxJitterFs', (e) => { state.sens.rxJitterFs = parseInt(e.target.value, 10); document.getElementById('rxJitterFsOut').textContent = `${state.sens.rxJitterFs} fs`; runRxEqualization(); });
-      bindRx('rxMlsdGain', (e) => { state.sens.mlsdGainDb = parseFloat(e.target.value); document.getElementById('rxMlsdOut').textContent = `+${state.sens.mlsdGainDb.toFixed(1)} dB`; runRxEqualization(); });
-      bindRx('rxImplPen', (e) => { state.sens.implPenaltyDb = parseFloat(e.target.value); document.getElementById('rxImplPenOut').textContent = `${state.sens.implPenaltyDb.toFixed(1)} dB`; runRxEqualization(); });
+
+      // Editable profile name & FEC compliance target
+      bindRx('rxSensName', (e) => {
+        const nm = e.target.value.trim() || 'Custom RX SerDes';
+        state.sens.name = nm;
+        if (!state.sens.builtIn) {
+          state.sens.badge = nm.slice(0, 12).toUpperCase();
+          document.getElementById('rxSensClassBadge').textContent = state.sens.badge;
+        }
+        updateRxUI();
+        if (state.ui.page === 'rxeq') renderRxCharts();
+      });
+
+      bindRxChg('rxFecTarget', (e) => {
+        if (FEC_TARGETS[e.target.value]) {
+          state.sens.fecTarget = e.target.value;
+          runRxEqualization();
+        }
+      });
+
+      // Noise Mode Toggle (mVrms vs nV/sqrt(Hz) PSD)
+      document.getElementById('btnNoiseModeMv')?.addEventListener('click', () => {
+        const frHz = getActiveRxFilterHz();
+        state.sens.rxNoiseRmsMv = psdToMvRms(state.sens.noisePsdNvSqrtHz, frHz);
+        state.sens.noiseMode = 'mvrms';
+        syncNoiseModeControls();
+        runRxEqualization();
+      });
+      document.getElementById('btnNoiseModePsd')?.addEventListener('click', () => {
+        const frHz = getActiveRxFilterHz();
+        state.sens.noisePsdNvSqrtHz = mvRmsToPsdNvSqrtHz(state.sens.rxNoiseRmsMv, frHz);
+        state.sens.noiseMode = 'psd';
+        syncNoiseModeControls();
+        runRxEqualization();
+      });
+
+      const handleNoiseChange = (rawVal) => {
+        const v = parseFloat(rawVal);
+        if (!Number.isFinite(v) || v <= 0) return;
+        const frHz = getActiveRxFilterHz();
+        if (state.sens.noiseMode === 'psd') {
+          state.sens.noisePsdNvSqrtHz = Math.max(0.5, Math.min(100, v));
+          state.sens.rxNoiseRmsMv = psdToMvRms(state.sens.noisePsdNvSqrtHz, frHz);
+        } else {
+          state.sens.rxNoiseRmsMv = Math.max(0.1, Math.min(30, v));
+          state.sens.noisePsdNvSqrtHz = mvRmsToPsdNvSqrtHz(state.sens.rxNoiseRmsMv, frHz);
+        }
+        state.rx.noisePsdMvRms = state.sens.rxNoiseRmsMv;
+        syncNoiseModeControls();
+        runRxEqualization();
+      };
+      bindRx('rxSerdesNoise', (e) => handleNoiseChange(e.target.value));
+      bindRx('rxSerdesNoiseNum', (e) => handleNoiseChange(e.target.value));
+
+      // Paired Slider + Direct Numeric Entry bindings
+      const bindPair = (rangeId, numId, minV, maxV, applyFn, formatFn) => {
+        const rEl = document.getElementById(rangeId);
+        const nEl = document.getElementById(numId);
+        rEl?.addEventListener('input', (e) => {
+          const v = Math.max(minV, Math.min(maxV, parseFloat(e.target.value)));
+          if (!Number.isFinite(v)) return;
+          if (nEl) nEl.value = formatFn(v);
+          applyFn(v);
+          runRxEqualization();
+        });
+        nEl?.addEventListener('input', (e) => {
+          const v = parseFloat(e.target.value);
+          if (!Number.isFinite(v)) return;
+          const clamped = Math.max(minV, Math.min(maxV, v));
+          if (rEl) rEl.value = Math.min(parseFloat(rEl.max), Math.max(parseFloat(rEl.min), clamped));
+          applyFn(clamped);
+          runRxEqualization();
+        });
+      };
+
+      bindPair('rxSensMv', 'rxSensMvNum', 0.1, 50.0, (v) => { state.sens.slicerSensMvPpd = v; }, (v) => v.toFixed(1));
+      bindPair('rxSerdesEnob', 'rxSerdesEnobNum', 3.5, 12.0, (v) => {
+        state.sens.adcEnob = v;
+        state.rx.adcEnob = v;
+        document.getElementById('rxAdcEnob').value = Math.min(9.0, Math.max(4.5, v));
+        document.getElementById('rxEnobOut').textContent = `${v.toFixed(1)} bit`;
+      }, (v) => v.toFixed(1));
+      bindPair('rxJitterFs', 'rxJitterFsNum', 0, 1000, (v) => { state.sens.rxJitterFs = v; }, (v) => String(Math.round(v)));
+      bindPair('rxDjMui', 'rxDjMuiNum', 0, 400, (v) => { state.sens.rxDjMui = v; }, (v) => String(Math.round(v)));
+      bindPair('rxMlsdGain', 'rxMlsdGainNum', 0.0, 5.0, (v) => { state.sens.mlsdGainDb = v; }, (v) => v.toFixed(1));
+      bindPair('rxImplPen', 'rxImplPenNum', 0.0, 8.0, (v) => { state.sens.implPenaltyDb = v; }, (v) => v.toFixed(1));
       bindRxChg('rxMlsdEnabled', (e) => { state.sens.mlsdEnabled = e.target.checked; runRxEqualization(); });
+
+      // CRUD & JSON Export/Import Actions
+      document.getElementById('btnRxSerdesNew')?.addEventListener('click', () => {
+        const count = Object.keys(state.customRxSerdes).length + 1;
+        const key = `custom_rx_${Date.now().toString(36)}`;
+        const name = `Custom RX SerDes #${count}`;
+        const newProf = sanitizeRxSerdesProfile({ ...state.sens, key, name, badge: `CUSTOM #${count}`, builtIn: false }, key);
+        state.customRxSerdes[key] = newProf;
+        saveCustomRxSerdesProfiles(state.customRxSerdes);
+        state.sens = { ...newProf };
+        syncRxInputsFromState();
+        runRxEqualization();
+        showRxSerdesStatus(`Created "${name}" — edit fields & click Save.`);
+        const nameInput = document.getElementById('rxSensName');
+        if (nameInput) { nameInput.focus(); nameInput.select(); }
+      });
+
+      document.getElementById('btnRxSerdesSave')?.addEventListener('click', () => {
+        const rawName = (document.getElementById('rxSensName')?.value || '').trim() || 'Custom RX SerDes';
+        let key = state.sens.key;
+        if (state.sens.builtIn || RX_SILICON_SENSITIVITY_PROFILES[key]) {
+          const slug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'custom_rx';
+          key = `custom_${slug}_${Date.now().toString(36).slice(-4)}`;
+        }
+        const badge = rawName.slice(0, 12).toUpperCase();
+        const saved = sanitizeRxSerdesProfile({ ...state.sens, key, name: rawName, badge, builtIn: false }, key);
+        state.customRxSerdes[key] = saved;
+        saveCustomRxSerdesProfiles(state.customRxSerdes);
+        state.sens = { ...saved };
+        syncRxInputsFromState();
+        runRxEqualization();
+        showRxSerdesStatus(`Saved "${saved.name}" to browser storage.`);
+      });
+
+      document.getElementById('btnRxSerdesDelete')?.addEventListener('click', () => {
+        if (state.sens.builtIn) return;
+        const delName = state.sens.name;
+        delete state.customRxSerdes[state.sens.key];
+        saveCustomRxSerdesProfiles(state.customRxSerdes);
+        state.sens = { ...RX_SILICON_SENSITIVITY_PROFILES.broadcom_condor };
+        state.rx.noisePsdMvRms = state.sens.rxNoiseRmsMv;
+        state.rx.adcEnob = state.sens.adcEnob;
+        syncRxInputsFromState();
+        runRxEqualization();
+        showRxSerdesStatus(`Deleted "${delName}".`);
+      });
+
+      document.getElementById('btnRxSerdesReset')?.addEventListener('click', () => {
+        const base = RX_SILICON_SENSITIVITY_PROFILES[state.sens.key] || RX_SILICON_SENSITIVITY_PROFILES.broadcom_condor;
+        if (state.sens.builtIn) {
+          state.sens = { ...base };
+        } else {
+          state.sens = sanitizeRxSerdesProfile({
+            ...base,
+            key: state.sens.key,
+            name: state.sens.name,
+            badge: state.sens.badge,
+            builtIn: false,
+          }, state.sens.key);
+        }
+        state.rx.noisePsdMvRms = state.sens.rxNoiseRmsMv;
+        state.rx.adcEnob = state.sens.adcEnob;
+        syncRxInputsFromState();
+        runRxEqualization();
+        showRxSerdesStatus(`Reset parameters to default baseline.`);
+      });
+
+      document.getElementById('btnRxSerdesExport')?.addEventListener('click', () => {
+        const slug = (state.sens.name || 'rx_serdes').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+        const payload = JSON.stringify({
+          schema: 'hfss3d_rx_serdes_profile_v1',
+          exportedAt: new Date().toISOString(),
+          profile: { ...state.sens, builtIn: false },
+        }, null, 2);
+        downloadTextFile(`${slug || 'rx_serdes'}.rxserdes.json`, payload);
+        showRxSerdesStatus(`Exported ${slug || 'rx_serdes'}.rxserdes.json`);
+      });
+
+      const importInp = document.getElementById('rxSerdesImportInput');
+      document.getElementById('btnRxSerdesImport')?.addEventListener('click', () => {
+        if (importInp) { importInp.value = ''; importInp.click(); }
+      });
+      importInp?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || ''));
+            const rawProf = parsed?.profile || parsed;
+            if (!rawProf || typeof rawProf !== 'object') throw new Error('Invalid JSON structure');
+            const key = `import_${Date.now().toString(36)}`;
+            const imported = sanitizeRxSerdesProfile({
+              ...rawProf,
+              key,
+              builtIn: false,
+              badge: String(rawProf.name || 'IMPORTED').slice(0, 12).toUpperCase(),
+            }, key);
+            state.customRxSerdes[key] = imported;
+            saveCustomRxSerdesProfiles(state.customRxSerdes);
+            state.sens = { ...imported };
+            state.rx.noisePsdMvRms = state.sens.rxNoiseRmsMv;
+            state.rx.adcEnob = state.sens.adcEnob;
+            syncRxInputsFromState();
+            runRxEqualization();
+            showRxSerdesStatus(`Imported "${imported.name}" successfully.`);
+          } catch (err) {
+            showRxSerdesStatus(`Import failed: ${err.message}`, true);
+          }
+        };
+        reader.readAsText(file);
+      });
     }
 
     function syncTXInputsFromState() {

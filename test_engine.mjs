@@ -184,14 +184,25 @@ import {
   console.log(`  [PASS] IEEE 802.3dj Metrics: COM = ${rxRes.comDb.toFixed(2)} dB | VEO = ${rxRes.veoMv.toFixed(1)} mV | VEC = ${rxRes.vecDb.toFixed(2)} dB | EW = ${rxRes.eyeWidthUI.toFixed(2)} UI`);
 }
 
-// 6. Test Broadcom Condor Sensitivity BER Estimation & Horizontal Bathtub Curve
+// 6. Test RX SerDes Profiles, Dual-Dirac DJ, PSD-to-mVrms, FEC Targets & Horizontal Bathtub Curve
 import {
   RX_SILICON_SENSITIVITY_PROFILES,
+  FEC_TARGETS,
+  psdToMvRms,
+  mvRmsToPsdNvSqrtHz,
   computeBerEstimation,
 } from './engine.js';
 
 {
-  console.log('\nTesting Broadcom Condor 3nm Sensitivity BER Estimation & Bathtub...');
+  console.log('\nTesting RX SerDes Profiles, Dual-Dirac DJ, Noise PSD, FEC Targets & Bathtub...');
+  // PSD <-> mVrms round-trip at 59 GHz 4th-order Bessel-Thomson RX filter
+  const vFromPsd = psdToMvRms(8.5, 59e9);
+  assert.ok(Math.abs(vFromPsd - 2.095) < 0.05, `Expected 8.5 nV/sqrt(Hz) @ 59 GHz ~= 2.10 mVrms, got ${vFromPsd.toFixed(3)}`);
+  const psdBack = mvRmsToPsdNvSqrtHz(vFromPsd, 59e9);
+  assert.ok(Math.abs(psdBack - 8.5) < 1e-6, `Expected PSD round-trip = 8.5, got ${psdBack}`);
+  assert.ok(RX_SILICON_SENSITIVITY_PROFILES.marvell_nova, 'Expected marvell_nova built-in RX SerDes profile');
+  assert.ok(FEC_TARGETS.pcie6_flit && FEC_TARGETS.concat_8023dj && FEC_TARGETS.raw_1e12, 'Expected FEC_TARGETS entries');
+
   const blocks200g = [
     { id: 'tx_pad', name: 'TX Pad', type: 'pad', enabled: true, mode: 'parametric', params: { padWidthMil: 10, padLengthMil: 22, dielectricHMil: 4, er: 3.02, tand: 0.0021, gndVoidPercent: 65 } },
     { id: 'tx_via', name: 'TX Via', type: 'via', enabled: true, mode: 'parametric', params: { drillDiaMil: 7, viaPadDiaMil: 14, antipadDiaMil: 40, signalDepthMil: 16, stubLengthMil: 4, er: 3.02, tand: 0.0021, gndViaPitchMil: 36 } },
@@ -216,14 +227,24 @@ import {
   const rxCondorCfg = { ...IEEE8023DJ_RX_PRESETS.kr_cr_200g, g1Db: -6, g2Db: -1, noisePsdMvRms: condor.rxNoiseRmsMv, adcEnob: condor.adcEnob };
   const rxResCondor = computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxCondorCfg);
   const berCondor = computeBerEstimation(rxResCondor, tdTx, txCfg, rxCondorCfg, condor);
+  const berNoDj = computeBerEstimation(rxResCondor, tdTx, txCfg, rxCondorCfg, { ...condor, rxDjMui: 0 });
+  const berHighDj = computeBerEstimation(rxResCondor, tdTx, txCfg, rxCondorCfg, { ...condor, rxDjMui: 120 });
+  const berPcie6 = computeBerEstimation(rxResCondor, tdTx, txCfg, rxCondorCfg, { ...condor, fecTarget: 'pcie6_flit' });
+  const berConcat = computeBerEstimation(rxResCondor, tdTx, txCfg, rxCondorCfg, { ...condor, fecTarget: 'concat_8023dj' });
 
   const rxRefCfg = { ...IEEE8023DJ_RX_PRESETS.kr_cr_200g, g1Db: -6, g2Db: -1, noisePsdMvRms: refRx.rxNoiseRmsMv, adcEnob: refRx.adcEnob };
   const rxResRef = computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxRefCfg);
   const berRef = computeBerEstimation(rxResRef, tdTx, txCfg, rxRefCfg, refRx);
 
-  console.log(`  [PASS] Broadcom Condor (3nm): Pre-FEC BER = ${berCondor.preFecStr} | Post-KP4 = ${berCondor.postKp4Str} | Post-Concat = ${berCondor.postConcatStr} | Q = ${berCondor.qEff.toFixed(2)}σ (${berCondor.qFactorDb.toFixed(2)} dB) | Eye=${berCondor.fullEyeMv.toFixed(1)}mVppd vs Sens=${condor.slicerSensMvPpd}mVppd | KP4 Margin = ${berCondor.snrMarginKp4Db >= 0 ? '+' : ''}${berCondor.snrMarginKp4Db.toFixed(2)} dB | Bathtub@KP4 = ${berCondor.widthAt1e4UI.toFixed(2)} UI (${berCondor.status})`);
+  console.log(`  [PASS] Noise PSD: 8.5 nV/sqrt(Hz) @ 59 GHz = ${vFromPsd.toFixed(3)} mVrms (round-trip ${psdBack.toFixed(2)} nV/sqrt(Hz))`);
+  console.log(`  [PASS] Broadcom Condor (3nm, DJ=18mUI): Pre-FEC BER = ${berCondor.preFecStr} | Post-KP4 = ${berCondor.postKp4Str} | Q = ${berCondor.qEff.toFixed(2)}σ | Target(${berCondor.fecTargetShort}) Margin = ${berCondor.snrMarginTargetDb >= 0 ? '+' : ''}${berCondor.snrMarginTargetDb.toFixed(2)} dB | Bathtub@Target = ${berCondor.widthAtTargetUI.toFixed(2)} UI (${berCondor.status})`);
+  console.log(`  [PASS] Dual-Dirac DJ Sweep: DJ=0mUI -> W@KP4=${berNoDj.widthAt1e4UI.toFixed(2)} UI (${berNoDj.preFecStr}) | DJ=120mUI -> W@KP4=${berHighDj.widthAt1e4UI.toFixed(2)} UI (${berHighDj.preFecStr})`);
+  console.log(`  [PASS] FEC Target Switch: Concat(1e-3) margin=${berConcat.snrMarginTargetDb.toFixed(2)} dB (${berConcat.status}) vs PCIe6(1e-6) margin=${berPcie6.snrMarginTargetDb.toFixed(2)} dB (${berPcie6.status})`);
   console.log(`  [PASS] IEEE 802.3dj Ref RX:   Pre-FEC BER = ${berRef.preFecStr} | Post-KP4 = ${berRef.postKp4Str} | Q = ${berRef.qEff.toFixed(2)}σ | Bathtub@KP4 = ${berRef.widthAt1e4UI.toFixed(2)} UI (${berRef.status})`);
   assert.ok(berCondor.log10PreBer < berRef.log10PreBer, 'Expected Broadcom Condor 3nm sensitivity + MLSD to achieve lower BER than conservative reference RX');
+  assert.ok(berHighDj.widthAt1e4UI < berNoDj.widthAt1e4UI, `Expected high RX DJ (120 mUI) to narrow bathtub width: ${berHighDj.widthAt1e4UI} vs ${berNoDj.widthAt1e4UI}`);
+  assert.ok(berHighDj.log10PreBer > berNoDj.log10PreBer, 'Expected high RX DJ to worsen optimal Pre-FEC BER');
+  assert.ok(berConcat.snrMarginTargetDb > berCondor.snrMarginTargetDb && berCondor.snrMarginTargetDb > berPcie6.snrMarginTargetDb, 'Expected stricter FEC target to reduce target SNR margin');
   assert.ok(berCondor.bathtub.length === 41, 'Expected 41-point horizontal BER bathtub');
   assert.ok(berCondor.widthAt1e4UI >= 0.10, `Expected open KP4 FEC bathtub width >= 0.10 UI, got ${berCondor.widthAt1e4UI}`);
 }
