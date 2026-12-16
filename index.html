@@ -1426,7 +1426,7 @@
           if (b.mode === 'touchstone' && b.touchstone) {
             const sv = evalTouchstoneAt(b.touchstone, f);
             blockS[b.id][i] = sv;
-            Mb = sToAbcd(sv, z0);
+            Mb = sToAbcd(sv, b.touchstone.seZ0 || z0);
           } else {
             if (b.type === 'pad') Mb = computePadABCD(f, b.params);
             else if (b.type === 'via') Mb = computeViaABCD(f, b.params);
@@ -1540,7 +1540,11 @@
       const s11Filt = sTotal.map((s, i) => cScale(s.s11, Math.exp(-0.5 * Math.pow(2 * Math.PI * freqsHz[i] * tdrSigma, 2))));
       const s11Imp = doIFFT(s11Filt);
       const tdrZ = new Float64Array(nFFT);
+      const preWin = Math.min(Math.floor(nFFT * 0.05), Math.ceil((4 * tdrSigma) / dt));
       let accRho = 0;
+      for (let i = nFFT - preWin; i < nFFT; i++) {
+        accRho += s11Imp[i] / padFactor;
+      }
       for (let i = 0; i < nFFT; i++) {
         accRho += s11Imp[i] / padFactor;
         const rc = Math.max(-0.92, Math.min(0.92, accRho));

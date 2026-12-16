@@ -724,7 +724,7 @@ export function simulateChannelFrequency(blocks, opts = {}) {
       if (b.mode === 'touchstone' && b.touchstone) {
         const sVal = evalTouchstoneAt(b.touchstone, f);
         blockS[b.id][i] = sVal;
-        Mb = sToAbcd(sVal, z0);
+        Mb = sToAbcd(sVal, b.touchstone.seZ0 || z0);
       } else {
         if (b.type === 'pad') Mb = computePadABCD(f, b.params);
         else if (b.type === 'via') Mb = computeViaABCD(f, b.params);
@@ -912,7 +912,11 @@ export function computeTimeDomainAndFFE(freqSim, txConfig) {
   const s11Imp = doHermitianIFFT(s11Filt);
   const tdrRho = new Float64Array(nFFT);
   const tdrZ = new Float64Array(nFFT);
+  const preWin = Math.min(Math.floor(nFFT * 0.05), Math.ceil((4 * tdrSigma) / dt));
   let accRho = 0;
+  for (let i = nFFT - preWin; i < nFFT; i++) {
+    accRho += s11Imp[i] / padFactor;
+  }
   for (let i = 0; i < nFFT; i++) {
     // Discrete integral of reflection impulse response gives step reflection rho(t)
     accRho += s11Imp[i] / padFactor;
