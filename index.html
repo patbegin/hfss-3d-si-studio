@@ -931,9 +931,23 @@
 
         <!-- Chart 4: Post-RX Equalized Eye Diagram (Before vs After RX EQ) -->
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg overflow-hidden flex flex-col">
-          <div class="px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between text-xs">
+          <div class="px-3 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-2 text-xs">
             <span class="font-semibold">Receiver Eye: Before RX EQ vs. CTLE + Auto FFE + DFE</span>
-            <span id="rxEyeSummary" class="font-mono text-[11px] text-[var(--muted-foreground)]">--</span>
+            <div class="flex items-center gap-2">
+              <label class="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)]">
+                <span>Y-Scale:</span>
+                <select id="rxEyeYScale" class="bg-[var(--background)] border border-[var(--border)] rounded px-1.5 py-0.5 font-mono text-[11px] text-[var(--foreground)]">
+                  <option value="auto" selected>Auto (Fit)</option>
+                  <option value="swing">TX Swing</option>
+                  <option value="200">±200 mV</option>
+                  <option value="100">±100 mV</option>
+                  <option value="50">±50 mV</option>
+                  <option value="25">±25 mV</option>
+                  <option value="10">±10 mV</option>
+                </select>
+              </label>
+              <span id="rxEyeSummary" class="font-mono text-[11px] text-[var(--muted-foreground)]">--</span>
+            </div>
           </div>
           <div class="p-2" style="height: 270px;">
             <canvas id="rxEyeCanvas" class="w-full h-full rounded border border-[var(--border)]"></canvas>
@@ -5202,9 +5216,25 @@
       const { ctx, w, h } = p;
       ctx.fillStyle = th.bg; ctx.fillRect(0, 0, w, h);
       const halfW = Math.floor(w * 0.5);
-      const vLim = state.tx.txSwingMv * 0.52;
+      const yScaleMode = document.getElementById('rxEyeYScale')?.value || 'auto';
+      const getVLim = (eyeData) => {
+        if (yScaleMode === 'swing') return state.tx.txSwingMv * 0.52;
+        if (yScaleMode !== 'auto') {
+          const v = parseFloat(yScaleMode);
+          if (Number.isFinite(v) && v > 0) return v;
+        }
+        let maxAbs = 0;
+        for (const tr of eyeData.traces) {
+          for (let s = 0; s < tr.length; s++) {
+            const a = Math.abs(tr[s]);
+            if (a > maxAbs) maxAbs = a;
+          }
+        }
+        return Math.max(5, maxAbs * 1.2);
+      };
 
       const drawHalf = (ox, ew, eyeData, title, footerTxt, col) => {
+        const vLim = getVLim(eyeData);
         const pad = { l: ox + 42, r: 10, t: 22, b: 26 };
         const pw = ew - 52, ph = h - pad.t - pad.b;
         const toX = (s) => pad.l + (s / (eyeData.ptsPer2UI - 1)) * pw;
@@ -5240,6 +5270,9 @@
     }
 
     function bindRxEvents() {
+      document.getElementById('rxEyeYScale')?.addEventListener('change', () => {
+        if (state.sim.td && state.sim.rxRes) drawRxEyeChart(getThemeColors(), state.sim.td, state.sim.rxRes);
+      });
       document.getElementById('rxPresetSelect').addEventListener('change', (e) => {
         const pr = IEEE8023DJ_RX_PRESETS[e.target.value];
         if (!pr) return;
