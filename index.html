@@ -132,6 +132,13 @@
       <button id="btnOpenModelLib" title="Browse 20 authentic IEEE 802.3 DAC, Samtec Flyover, and OSFP MSA S-parameter models" class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--primary)] hover:opacity-90 cursor-pointer">
         Model Library (20)
       </button>
+      <button id="btnSaveProject" title="Save full environment (channel, Touchstone files, TX, RX EQ, SerDes & solver) to .hfssproj.json" class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
+        Save Project
+      </button>
+      <button id="btnOpenProject" title="Open a saved .hfssproj.json project file" class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
+        Open Project
+      </button>
+      <input type="file" id="projectFileInput" accept=".json,.hfssproj.json" class="hidden" />
 
       <button id="btnThemeToggle" title="Toggle Light/Dark Theme" class="px-2 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
         Light Mode
@@ -5269,7 +5276,100 @@
       drawHalf(halfW, w - halfW, state.sim.rxEyePost, 'Post-RX (CTLE+AutoFFE+DFE)', `COM ${rxRes.comDb.toFixed(2)} dB · VEO ${rxRes.veoMv.toFixed(1)}mV`, th.chart2);
     }
 
+    function saveProjectFile() {
+      const proj = {
+        version: 1,
+        app: 'HFSS-3D SI Studio',
+        savedAt: new Date().toISOString(),
+        solver: { ...state.solver },
+        tx: { ...state.tx, preTaps: [...state.tx.preTaps], postTaps: [...state.tx.postTaps] },
+        rx: { ...state.rx, dfeManualB: [...(state.rx.dfeManualB || [])] },
+        sens: { ...state.sens },
+        rxEyeYScale: document.getElementById('rxEyeYScale')?.value || 'auto',
+        blocks: state.blocks.map((b) => ({
+          id: b.id,
+          type: b.type,
+          name: b.name,
+          enabled: b.enabled,
+          mode: b.mode,
+          params: { ...b.params },
+          touchstone: b.touchstone?.rawText ? {
+            filename: b.touchstone.filename,
+            rawText: b.touchstone.rawText,
+            diffPortOrder: b.touchstone.diffPortOrder || '13_24',
+            tsMode: b.touchstone.tsMode || 'diff',
+          } : null,
+        })),
+      };
+      const blob = new Blob([JSON.stringify(proj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hfss-3d-si-project-${new Date().toISOString().slice(0, 10)}.hfssproj.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function loadProjectFile(text) {
+      const proj = JSON.parse(text);
+      if (!proj || !Array.isArray(proj.blocks)) throw new Error('Invalid project file: missing blocks.');
+      if (proj.solver) Object.assign(state.solver, proj.solver);
+      if (proj.tx) {
+        Object.assign(state.tx, proj.tx);
+        if (Array.isArray(proj.tx.preTaps)) state.tx.preTaps = [...proj.tx.preTaps];
+        if (Array.isArray(proj.tx.postTaps)) state.tx.postTaps = [...proj.tx.postTaps];
+      }
+      if (proj.rx) {
+        Object.assign(state.rx, proj.rx);
+        if (Array.isArray(proj.rx.dfeManualB)) state.rx.dfeManualB = [...proj.rx.dfeManualB];
+      }
+      if (proj.sens) Object.assign(state.sens, proj.sens);
+      state.blocks = proj.blocks.map((b) => {
+        let ts = null;
+        if (b.touchstone?.rawText) {
+          ts = parseTouchstone(b.touchstone.rawText, b.touchstone.filename || 'model.s2p', b.touchstone.diffPortOrder || '13_24', b.touchstone.tsMode || 'diff');
+        }
+        return {
+          id: b.id || ('blk_' + Math.random().toString(36).slice(2, 8)),
+          type: b.type || 'trace',
+          name: b.name || 'Block',
+          enabled: b.enabled !== false,
+          mode: b.mode || (ts ? 'touchstone' : 'parametric'),
+          params: { ...(b.params || {}) },
+          touchstone: ts,
+        };
+      });
+      state.selectedBlockId = state.blocks[0]?.id || null;
+      const ySel = document.getElementById('rxEyeYScale');
+      if (ySel && proj.rxEyeYScale) ySel.value = proj.rxEyeYScale;
+      if (typeof syncTxUiFromState === 'function') syncTxUiFromState();
+      if (typeof syncRxUiFromState === 'function') syncRxUiFromState();
+      if (typeof syncSensUiFromState === 'function') syncSensUiFromState();
+      renderCascadeList();
+      renderBlockInspector();
+      build3DScene();
+      runSimulation(true);
+    }
+
     function bindRxEvents() {
+      document.getElementById('btnSaveProject')?.addEventListener('click', saveProjectFile);
+      document.getElementById('btnOpenProject')?.addEventListener('click', () => {
+        const inp = document.getElementById('projectFileInput');
+        if (inp) { inp.value = ''; inp.click(); }
+      });
+      document.getElementById('projectFileInput')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            loadProjectFile(String(reader.result || ''));
+          } catch (err) {
+            alert('Failed to open project: ' + (err?.message || err));
+          }
+        };
+        reader.readAsText(file);
+      });
       document.getElementById('rxEyeYScale')?.addEventListener('change', () => {
         if (state.sim.td && state.sim.rxRes) drawRxEyeChart(getThemeColors(), state.sim.td, state.sim.rxRes);
       });
