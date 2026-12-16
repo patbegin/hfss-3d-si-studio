@@ -696,14 +696,52 @@ export function fftRadix2(re, im, inverse = false) {
  * Compute full frequency-domain cascaded channel S-parameters
  * blocks: array of { id, name, type, enabled, mode: 'parametric'|'touchstone', params, touchstone }
  */
+export function estimateTouchstoneDelaySec(ts) {
+  if (!ts || !ts.freqsHz || ts.freqsHz.length < 3) return 0;
+  if (typeof ts._estDelaySec === 'number') return ts._estDelaySec;
+  const { freqsHz, s2p } = ts;
+  const samples = [];
+  for (let i = 1; i < freqsHz.length; i++) {
+    const f = freqsHz[i];
+    if (f < 0.2e9 || f > 5e9) continue;
+    const df = freqsHz[i] - freqsHz[i - 1];
+    if (df <= 0) continue;
+    let dp = cArg(s2p[i].s21) - cArg(s2p[i - 1].s21);
+    if (dp > Math.PI) dp -= 2 * Math.PI;
+    else if (dp < -Math.PI) dp += 2 * Math.PI;
+    const td = -dp / (2 * Math.PI * df);
+    if (td > 0 && td < 60e-9) samples.push(td);
+  }
+  samples.sort((a, b) => a - b);
+  const est = samples.length ? samples[samples.length >> 1] : 0;
+  ts._estDelaySec = est;
+  return est;
+}
+
 export function simulateChannelFrequency(blocks, opts = {}) {
   const {
-    nFreq = 512,     // number of bins from 0 to fMax (inclusive -> nFreq+1 points)
+    nFreq: reqNFreq = 512,     // minimum bins from 0 to fMax (inclusive -> nFreq+1 points)
     fMaxGHz = 64,
     z0 = 50,
   } = opts;
 
   const fMax = fMaxGHz * 1e9;
+  let estDelaySec = 0;
+  for (const b of blocks) {
+    if (!b.enabled) continue;
+    if (b.mode === 'touchstone' && b.touchstone) {
+      estDelaySec += estimateTouchstoneDelaySec(b.touchstone);
+    } else if (b.type === 'trace') {
+      estDelaySec += ((b.params.lengthMm || 0) * 1e-3 * Math.sqrt(b.params.er || 3.6)) / 2.99792458e8;
+    }
+  }
+  // Ensure IFFT window 1/df >= max(8ns, 3.0 * estDelaySec + 4ns) so 2m DACs (~14ns) never wrap around
+  const minWinSec = Math.max(8e-9, estDelaySec * 3.0 + 4e-9);
+  let nFreq = reqNFreq;
+  while (nFreq < 4096 && (nFreq / fMax) < minWinSec) {
+    nFreq *= 2;
+  }
+
   const df = fMax / nFreq;
   const freqsHz = new Float64Array(nFreq + 1);
   const sTotal = new Array(nFreq + 1);
@@ -1790,12 +1828,9 @@ export function computeRxEqualization8023dj(freqSim, tdTx, txCfg, rxCfg) {
 
   // 5. Time-domain pulse response after Auto RX FFE (pAfterFFE) and effective slicer pulse after DFE (pAfterDFE)
   const pAfterFFE = doPulseIFFT(hTotalLin);
-  let peakFfeIdx = peakCtleIdx, peakFfeVal = -1;
-  const searchLo = Math.max(0, Math.floor(peakCtleIdx - 8 * samplesPerUI));
-  const searchHi = Math.min(nFFT - 1, Math.ceil(peakCtleIdx + 8 * samplesPerUI));
-  for (let i = searchLo; i <= searchHi; i++) {
-    if (pAfterFFE[i] > peakFfeVal) { peakFfeVal = pAfterFFE[i]; peakFfeIdx = i; }
-  }
+  // Keep clock phase locked to the exact MMSE-solved sampling lattice (peakCtleIdx)
+  // so 1-tap DFE post-cursor energy does not pull the sampling instant off-phase
+  const peakFfeIdx = peakCtleIdx;
 
   // Build effective slicer pulse response after DFE cancellation (subtracting b_k * yMain around +k UI window)
   const pAfterDFE = new Float64Array(pAfterFFE);

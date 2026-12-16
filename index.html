@@ -111,13 +111,27 @@
       <label class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
         <span class="hidden sm:inline">Preset:</span>
         <select id="presetSelect" class="bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded px-2 py-1 text-xs focus:outline-none">
-          <option value="56g_pam4">56G PAM4 Backplane + Connector</option>
-          <option value="112g_pam4">112G PAM4 Ultra-Low-Loss (Megtron-6)</option>
-          <option value="200g_8023dj">IEEE 802.3dj 212.5G PAM4 (106.25 GBd)</option>
-          <option value="pcie5_nrz">PCIe Gen5 32 GT/s NRZ (FR-4)</option>
-          <option value="via_stub">Via Stub Resonance (60 mil Unbackdrilled)</option>
+          <optgroup label="Parametric 3D EM Channels">
+            <option value="56g_pam4">56G PAM4 Backplane + Connector</option>
+            <option value="112g_pam4">112G PAM4 Ultra-Low-Loss (Megtron-6)</option>
+            <option value="200g_8023dj">IEEE 802.3dj 212.5G PAM4 (106.25 GBd)</option>
+            <option value="pcie5_nrz">PCIe Gen5 32 GT/s NRZ (FR-4)</option>
+            <option value="via_stub">Via Stub Resonance (60 mil Unbackdrilled)</option>
+          </optgroup>
+          <optgroup label="IEEE / Samtec / OSFP Public Models (.s2p)">
+            <option value="pub_ieee_dac_0p5m">IEEE 802.3dj 0.5m DAC (200G PAM4)</option>
+            <option value="pub_ieee_dac_1p0m">IEEE 802.3dj 1.0m OSFP DAC (23.5 dB @ 53G)</option>
+            <option value="pub_ieee_dac_1p5m">IEEE 802.3dj 1.5m Amphenol 26AWG DAC</option>
+            <option value="pub_ieee_dac_2p0m">IEEE 802.3ck 2.0m TE OSFP 28AWG DAC</option>
+            <option value="pub_samtec_flyover_250mm">Samtec Flyover 250mm (200G C2M Cable)</option>
+            <option value="pub_osfp_connector_cascade">OSFP MSA Connector (Real .s2p) + PCB Host</option>
+          </optgroup>
         </select>
       </label>
+
+      <button id="btnOpenModelLib" title="Browse 20 authentic IEEE 802.3 DAC, Samtec Flyover, and OSFP MSA S-parameter models" class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--primary)] hover:opacity-90 cursor-pointer">
+        Model Library (20)
+      </button>
 
       <button id="btnThemeToggle" title="Toggle Light/Dark Theme" class="px-2 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
         Light Mode
@@ -929,6 +943,45 @@
     </main>
   </div><!-- /#page-rxeq -->
 
+  <!-- ==================== PUBLIC S-PARAMETER MODEL LIBRARY MODAL ==================== -->
+  <div id="modelLibModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3" role="dialog" aria-modal="true" aria-labelledby="modelLibTitle">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-3">
+        <div>
+          <h2 id="modelLibTitle" class="text-sm font-semibold text-[var(--foreground)]">Public S-Parameter Model Library — IEEE 802.3 DAC · Samtec Flyover · OSFP MSA</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">20 authentic mixed-mode differential (SDD) models extracted directly from public IEEE 802.3dj / 802.3ck archives</p>
+        </div>
+        <button id="btnCloseModelLib" type="button" class="px-2.5 py-1 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
+          Close ✕
+        </button>
+      </div>
+
+      <!-- Filter Tabs & Search -->
+      <div class="px-4 py-2.5 border-b border-[var(--border)] bg-[var(--background)] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-1" id="modelLibTabs">
+          <button data-cat="all" class="mlib-tab px-2.5 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">All (20)</button>
+          <button data-cat="ieee_dac" class="mlib-tab px-2.5 py-1 rounded font-medium bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">IEEE Public DAC (10)</button>
+          <button data-cat="samtec_flyover" class="mlib-tab px-2.5 py-1 rounded font-medium bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Samtec Flyover (7)</button>
+          <button data-cat="osfp_connector" class="mlib-tab px-2.5 py-1 rounded font-medium bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">OSFP MSA Connector (3)</button>
+        </div>
+        <input id="modelLibSearch" type="search" placeholder="Search length (0.5m, 1.5m, 2m, 250mm), vendor, OSFP..." class="w-full sm:w-72 bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded px-2.5 py-1 text-xs focus:outline-none focus:border-[var(--primary)]" />
+      </div>
+
+      <!-- Loading / Status Strip -->
+      <div id="modelLibStatus" class="hidden px-4 py-1.5 text-xs font-mono bg-[var(--secondary)] border-b border-[var(--border)] text-[var(--foreground)]"></div>
+
+      <!-- Scrollable Model Cards -->
+      <div id="modelLibList" class="flex-1 overflow-y-auto custom-scroll p-3 space-y-2"></div>
+
+      <!-- Modal Footer -->
+      <div class="px-4 py-2 border-t border-[var(--border)] bg-[var(--background)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
+        <span>Tip: Use <strong>Load Channel</strong> to inspect standalone IL/RL/TDR/COM, or <strong>+ Cascade</strong> to combine OSFP Connectors + Samtec Flyover + PCB traces.</span>
+        <span class="font-mono">Source: ieee802.org/3/dj &amp; 3/ck public tools</span>
+      </div>
+    </div>
+  </div>
+
   <script>
   (() => {
     'use strict';
@@ -1408,9 +1461,44 @@
       }
     }
 
+    function estimateTouchstoneDelaySec(ts) {
+      if (!ts || !ts.freqsHz || ts.freqsHz.length < 3) return 0;
+      if (typeof ts._estDelaySec === 'number') return ts._estDelaySec;
+      const { freqsHz, s2p } = ts;
+      const samples = [];
+      for (let i = 1; i < freqsHz.length; i++) {
+        const f = freqsHz[i];
+        if (f < 0.2e9 || f > 5e9) continue;
+        const df = freqsHz[i] - freqsHz[i - 1];
+        if (df <= 0) continue;
+        let dp = cArg(s2p[i].s21) - cArg(s2p[i - 1].s21);
+        if (dp > Math.PI) dp -= 2 * Math.PI;
+        else if (dp < -Math.PI) dp += 2 * Math.PI;
+        const td = -dp / (2 * Math.PI * df);
+        if (td > 0 && td < 60e-9) samples.push(td);
+      }
+      samples.sort((a, b) => a - b);
+      const est = samples.length ? samples[samples.length >> 1] : 0;
+      ts._estDelaySec = est;
+      return est;
+    }
+
     function simulateChannelFrequency(blocks, opts) {
-      const { nFreq = 512, fMaxGHz = 64, z0 = 50 } = opts;
-      const fMax = fMaxGHz * 1e9, df = fMax / nFreq;
+      const { nFreq: reqNFreq = 512, fMaxGHz = 64, z0 = 50 } = opts;
+      const fMax = fMaxGHz * 1e9;
+      let estDelaySec = 0;
+      for (const b of blocks) {
+        if (!b.enabled) continue;
+        if (b.mode === 'touchstone' && b.touchstone) {
+          estDelaySec += estimateTouchstoneDelaySec(b.touchstone);
+        } else if (b.type === 'trace') {
+          estDelaySec += ((b.params.lengthMm || 0) * 1e-3 * Math.sqrt(b.params.er || 3.6)) / C0;
+        }
+      }
+      const minWinSec = Math.max(8e-9, estDelaySec * 3.0 + 4e-9);
+      let nFreq = reqNFreq;
+      while (nFreq < 4096 && (nFreq / fMax) < minWinSec) nFreq *= 2;
+      const df = fMax / nFreq;
       const freqsHz = new Float64Array(nFreq + 1);
       const sTotal = new Array(nFreq + 1);
       const blockS = {};
@@ -2075,10 +2163,7 @@
       }
 
       const pAfterFFE = doPulseIFFT(hTotalLin);
-      let peakFfeIdx = peakCtleIdx, peakFfeVal = -1;
-      const loS = Math.max(0, Math.floor(peakCtleIdx - 8 * samplesPerUI));
-      const hiS = Math.min(nFFT - 1, Math.ceil(peakCtleIdx + 8 * samplesPerUI));
-      for (let i = loS; i <= hiS; i++) if (pAfterFFE[i] > peakFfeVal) { peakFfeVal = pAfterFFE[i]; peakFfeIdx = i; }
+      const peakFfeIdx = peakCtleIdx;
 
       const pAfterDFE = new Float64Array(pAfterFFE);
       if (rxCfg.dfeEnabled && solved.dfeTaps.length > 0) {
@@ -2864,7 +2949,8 @@
         <div class="space-y-1.5 bg-[var(--card)] border border-[var(--border)] rounded p-2 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-1.5">
             <span class="font-medium">${blk.type === 'connector' ? 'Connector S-Param / 3D Model' : 'Touchstone S-Parameter Import'}</span>
-            <div class="flex gap-1">
+            <div class="flex flex-wrap gap-1">
+              <button id="btnInspOpenModelLib" class="px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--primary)] text-[11px] cursor-pointer">IEEE / Samtec / OSFP Lib</button>
               <button id="btnInspUploadTS" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-[11px] cursor-pointer">Upload .s2p/.s4p</button>
               ${blk.type === 'connector' ? `<button id="btnInspUploadOBJ" class="px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] text-[11px] cursor-pointer">Upload .obj 3D</button>` : ''}
             </div>
@@ -2874,6 +2960,12 @@
               <span>File: <strong class="text-[var(--foreground)]">${blk.touchstone.filename}</strong> (${blk.touchstone.numPorts}P, ${blk.touchstone.freqsHz.length} pts)</span>
               <span>${(blk.touchstone.fMinHz / 1e9).toFixed(2)}–${(blk.touchstone.fMaxHz / 1e9).toFixed(1)} GHz</span>
             </div>
+            ${blk.libraryMeta ? `
+              <div class="text-[11px] text-[var(--muted-foreground)] bg-[var(--background)] border border-[var(--border)] rounded px-2 py-1 mt-1">
+                <span class="font-semibold text-[var(--foreground)]">${blk.libraryMeta.standard}</span> · ${blk.libraryMeta.vendor} · <span class="font-mono">${blk.libraryMeta.length}</span>
+                <div class="font-mono text-[10px] opacity-80 truncate" title="${blk.libraryMeta.source}">${blk.libraryMeta.source}</div>
+              </div>
+            ` : ''}
             ${blk.touchstone.numPorts === 4 ? `
               <label class="flex items-center justify-between text-[11px] pt-1">
                 <span class="text-[var(--muted-foreground)]">4-Port Diff Mapping:</span>
@@ -2967,6 +3059,9 @@
           blk.mode = 'touchstone';
           renderCascadeList(); renderBlockInspector(); runSimulation(true);
         }
+      });
+      box.querySelector('#btnInspOpenModelLib')?.addEventListener('click', () => {
+        openModelLibModal(blk.type === 'connector' ? 'osfp_connector' : 'all');
       });
       box.querySelector('#btnInspUploadTS')?.addEventListener('click', () => {
         state.pendingUploadBlockId = blk.id;
@@ -4005,9 +4100,278 @@
         });
       });
 
-      // Preset switcher
-      document.getElementById('presetSelect').addEventListener('change', (e) => {
-        const p = makePreset(e.target.value);
+      // ---------------- Public IEEE / Samtec / OSFP S-Parameter Model Library ----------------
+      const PUBLIC_MODEL_LIBRARY = [{"id":"ieee_dj_dac_0p5m","filename":"ieee_8023dj_dac_0p5m_arista.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3dj DAC \u2014 0.5 m (200G PAM4, TP0\u2013TP5)","shortName":"IEEE 802.3dj 0.5m DAC","length":"0.5 m","vendor":"Arista / IEEE 802.3dj","source":"weaver_3dj_02_2311.zip (HH 5in + 0.5m DAC + HN 3in)","standard":"IEEE 802.3dj 200GBASE-CR","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":100.0,"points":3401,"delayNs":3.998,"il26p56":-14.19,"il53p125":-25.35,"rl26p56":-25.55,"rl53p125":-27.97,"maxPassivity":0.8988,"sizeKB":277.9},{"id":"ieee_dj_dac_1p0m_lowloss","filename":"ieee_8023dj_dac_1p0m_osfp_26awg_23p5db.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3dj OSFP DAC \u2014 1.0 m 26AWG (Low-Loss Host, 23.5 dB)","shortName":"IEEE 802.3dj 1.0m OSFP DAC (23.5dB)","length":"1.0 m","vendor":"IEEE 802.3dj (Shanbhag)","source":"shanbhag_3dj_01_2305.zip (1m OSFP 26AWG + 3.7dB PCB Host)","standard":"IEEE 802.3dj 200GBASE-CR","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":80.0,"points":4001,"delayNs":6.321,"il26p56":-13.47,"il53p125":-23.51,"rl26p56":-12.7,"rl53p125":-12.36,"maxPassivity":0.9403,"sizeKB":322.2},{"id":"ieee_dj_dac_1p0m_cabledhost","filename":"ieee_8023dj_dac_1p0m_osfp_cabledhost_28p4db.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3dj OSFP DAC \u2014 1.0 m 26AWG (Cabled Host, 28.4 dB)","shortName":"IEEE 802.3dj 1.0m OSFP DAC (28.4dB)","length":"1.0 m","vendor":"IEEE 802.3dj (Shanbhag)","source":"shanbhag_3dj_01_2305.zip (1m OSFP 26AWG + 7.85dB Cabled Host)","standard":"IEEE 802.3dj 200GBASE-CR","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":80.0,"points":4001,"delayNs":9.09,"il26p56":-17.13,"il53p125":-28.4,"rl26p56":-22.13,"rl53p125":-14.4,"maxPassivity":0.9248,"sizeKB":325.6},{"id":"ieee_dj_dac_1p0m_arista","filename":"ieee_8023dj_dac_1p0m_arista.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3dj DAC \u2014 1.0 m (200G PAM4, HN 3in+3in)","shortName":"IEEE 802.3dj 1.0m DAC (Arista)","length":"1.0 m","vendor":"Arista / IEEE 802.3dj","source":"weaver_3dj_02_2311.zip (HN 3in + 1.0m DAC + HN 3in)","standard":"IEEE 802.3dj 200GBASE-CR","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":100.0,"points":3401,"delayNs":6.847,"il26p56":-16.57,"il53p125":-29.54,"rl26p56":-15.23,"rl53p125":-26.39,"maxPassivity":0.8955,"sizeKB":278.9},{"id":"ieee_dj_dac_1p0m_cisco","filename":"ieee_8023dj_dac_1p0m_cisco_design_c.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3dj Cisco DAC \u2014 1.0 m Long Reach (Design C)","shortName":"IEEE 802.3dj 1.0m Cisco DAC","length":"1.0 m","vendor":"Cisco / IEEE 802.3dj","source":"lim_3dj_07_2309.zip (212.5G PAM4 1m DAC Design C)","standard":"IEEE 802.3dj 200GBASE-CR","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":120.0,"points":4252,"delayNs":6.175,"il26p56":-16.69,"il53p125":-28.27,"rl26p56":-26.69,"rl53p125":-14.88,"maxPassivity":0.9301,"sizeKB":348.3},{"id":"ieee_dj_dac_1p5m_amphenol","filename":"ieee_8023dj_dac_1p5m_amphenol_26awg.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3dj Amphenol DAC \u2014 1.5 m 26AWG (4dB+4dB Host)","shortName":"IEEE 802.3dj 1.5m Amphenol DAC","length":"1.5 m","vendor":"Amphenol / IEEE 802.3dj","source":"kocsis_3dj_02_2305.zip (CH03: 4dB Host + 1.5m 26AWG + 4dB Host)","standard":"IEEE 802.3dj 200GBASE-CR","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":100.0,"points":4252,"delayNs":7.995,"il26p56":-16.43,"il53p125":-26.65,"rl26p56":-17.43,"rl53p125":-20.03,"maxPassivity":0.8893,"sizeKB":350.5},{"id":"ieee_dj_dac_1p5m_arista","filename":"ieee_8023dj_dac_1p5m_arista.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3dj DAC \u2014 1.5 m (200G PAM4, HN 3in + HL 2in)","shortName":"IEEE 802.3dj 1.5m DAC (Arista)","length":"1.5 m","vendor":"Arista / IEEE 802.3dj","source":"weaver_3dj_02_2311.zip (HN 3in + 1.5m DAC + HL 2in)","standard":"IEEE 802.3dj 200GBASE-CR","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":100.0,"points":3401,"delayNs":9.171,"il26p56":-17.94,"il53p125":-31.66,"rl26p56":-15.78,"rl53p125":-25.55,"maxPassivity":0.8899,"sizeKB":279.5},{"id":"ieee_ck_osfp_dac_1p5m_te","filename":"ieee_8023ck_osfp_dac_1p5m_28awg_te.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3ck TE OSFP DAC \u2014 1.5 m 28AWG (TP1\u2013TP4)","shortName":"IEEE 802.3ck 1.5m OSFP DAC (TE)","length":"1.5 m","vendor":"TE Connectivity / IEEE 802.3ck","source":"tracy_3ck_02_0319_OSFP1p5m.zip (Thru Tx7 TP1-TP4 1.5m 28AWG)","standard":"IEEE 802.3ck 100GBASE-CR","rateGbps":106.25,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":50.0,"points":5001,"delayNs":10.855,"il26p56":-15.83,"il53p125":null,"rl26p56":-15.46,"rl53p125":null,"maxPassivity":0.9187,"sizeKB":395.6},{"id":"ieee_ck_osfp_dac_2p0m_te","filename":"ieee_8023ck_osfp_dac_2p0m_28awg_te.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3ck TE OSFP DAC \u2014 2.0 m 28AWG (TP1\u2013TP4)","shortName":"IEEE 802.3ck 2.0m OSFP DAC (TE)","length":"2.0 m","vendor":"TE Connectivity / IEEE 802.3ck","source":"tracy_3ck_03_0319_OSFP2m.zip (Thru Tx7 TP1-TP4 2.0m 28AWG)","standard":"IEEE 802.3ck 100GBASE-CR","rateGbps":106.25,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":50.0,"points":5001,"delayNs":13.971,"il26p56":-18.36,"il53p125":null,"rl26p56":-14.25,"rl53p125":null,"maxPassivity":0.9016,"sizeKB":397.6},{"id":"ieee_ck_osfp_dac_2p0m_amphenol","filename":"ieee_8023ck_osfp_dac_2p0m_25awg_amphenol.s2p","category":"ieee_dac","blockType":"trace","name":"IEEE 802.3ck Amphenol OSFP DAC \u2014 2.0 m 25AWG (Measured)","shortName":"IEEE 802.3ck 2.0m 25AWG OSFP DAC","length":"2.0 m","vendor":"Amphenol ICC / IEEE 802.3ck","source":"matoglu_3ck_adhoc_01_030420_channels.zip (Measured OSFP 2m 25AWG)","standard":"IEEE 802.3ck 100GBASE-CR","rateGbps":106.25,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":50.0,"points":2501,"delayNs":9.239,"il26p56":-17.94,"il53p125":null,"rl26p56":-19.27,"rl53p125":null,"maxPassivity":0.9377,"sizeKB":200.1},{"id":"samtec_flyover_50mm_200g","filename":"samtec_flyover_50mm_200g_c2m.s2p","category":"samtec_flyover","blockType":"trace","name":"Samtec Flyover C2M Cable \u2014 50 mm (200G/lane, ASIC-to-FP)","shortName":"Samtec Flyover 50mm (200G)","length":"50 mm (2 in)","vendor":"Samtec (Rich Mellitz)","source":"mellitz_3dj_02_2409.zip (host_pkg_top_50mm_max_skew_cable_module_pin_pad)","standard":"IEEE 802.3dj 200G AUI-C2M","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":100.0,"points":1702,"delayNs":0.308,"il26p56":-1.14,"il53p125":-2.28,"rl26p56":-22.21,"rl53p125":-13.18,"maxPassivity":0.9973,"sizeKB":132.4},{"id":"samtec_flyover_150mm_200g","filename":"samtec_flyover_150mm_200g_c2m.s2p","category":"samtec_flyover","blockType":"trace","name":"Samtec Flyover C2M Cable \u2014 150 mm (200G/lane, ASIC-to-FP)","shortName":"Samtec Flyover 150mm (200G)","length":"150 mm (6 in)","vendor":"Samtec (Rich Mellitz)","source":"mellitz_3dj_02_2409.zip (host_pkg_top_150mm_max_skew_cable_module_pin_pad)","standard":"IEEE 802.3dj 200G AUI-C2M","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":100.0,"points":1702,"delayNs":0.718,"il26p56":-2.12,"il53p125":-3.71,"rl26p56":-35.51,"rl53p125":-22.86,"maxPassivity":0.9964,"sizeKB":132.9},{"id":"samtec_flyover_250mm_200g","filename":"samtec_flyover_250mm_200g_c2m.s2p","category":"samtec_flyover","blockType":"trace","name":"Samtec Flyover C2M Cable \u2014 250 mm (200G/lane, ASIC-to-FP)","shortName":"Samtec Flyover 250mm (200G)","length":"250 mm (10 in)","vendor":"Samtec (Rich Mellitz)","source":"mellitz_3dj_02_2409.zip (host_pkg_top_250mm_max_skew_cable_module_pin_pad)","standard":"IEEE 802.3dj 200G AUI-C2M","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":100.0,"points":1702,"delayNs":1.128,"il26p56":-3.18,"il53p125":-5.48,"rl26p56":-22.46,"rl53p125":-16.8,"maxPassivity":0.9954,"sizeKB":133.5},{"id":"samtec_flyover_500mm_200g","filename":"samtec_flyover_500mm_200g_c2m.s2p","category":"samtec_flyover","blockType":"trace","name":"Samtec Flyover C2M Cable \u2014 500 mm (200G/lane, ASIC-to-FP)","shortName":"Samtec Flyover 500mm (200G)","length":"500 mm (20 in)","vendor":"Samtec (Rich Mellitz)","source":"mellitz_3dj_02_2409.zip (host_pkg_top_500mm_max_skew_cable_module_pin_pad)","standard":"IEEE 802.3dj 200G AUI-C2M","rateGbps":212.5,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":100.0,"points":2127,"delayNs":2.152,"il26p56":-5.8,"il53p125":-9.22,"rl26p56":-32.4,"rl53p125":-22.24,"maxPassivity":0.9931,"sizeKB":167.5},{"id":"samtec_flyover_c2m_9db","filename":"samtec_flyover_100g_c2m_9db.s2p","category":"samtec_flyover","blockType":"trace","name":"Samtec Flyover C2M Host \u2014 9 dB Loss (100G, Best-Case)","shortName":"Samtec Flyover C2M 9dB (100G)","length":"~9 dB reach","vendor":"Samtec (Rich Mellitz)","source":"mellitz_3ck_01_0518_C2M.zip (C2M__Z100_IL9_BC-BOR)","standard":"IEEE 802.3ck 100G AUI-C2M","rateGbps":106.25,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":50.0,"points":1001,"delayNs":1.402,"il26p56":-8.94,"il53p125":null,"rl26p56":-24.56,"rl53p125":null,"maxPassivity":0.9769,"sizeKB":79.2},{"id":"samtec_flyover_c2m_14db","filename":"samtec_flyover_100g_c2m_14db.s2p","category":"samtec_flyover","blockType":"trace","name":"Samtec Flyover C2M Host \u2014 14 dB Loss (100G, Worst-Case)","shortName":"Samtec Flyover C2M 14dB (100G)","length":"~14 dB reach","vendor":"Samtec (Rich Mellitz)","source":"mellitz_3ck_01_0518_C2M.zip (C2M__Z100_IL14_WC-BOR)","standard":"IEEE 802.3ck 100G AUI-C2M","rateGbps":106.25,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":50.0,"points":1001,"delayNs":2.776,"il26p56":-13.94,"il53p125":null,"rl26p56":-16.51,"rl53p125":null,"maxPassivity":0.9821,"sizeKB":78.1},{"id":"samtec_flyover_c2c_16db","filename":"samtec_flyover_100g_c2c_16db.s2p","category":"samtec_flyover","blockType":"trace","name":"Samtec Flyover C2C Twinax Cable \u2014 16 dB (100G AUI)","shortName":"Samtec Flyover C2C 16dB","length":"~16 dB Twinax","vendor":"Samtec (Brandon Gore)","source":"gore_3ck_02_0519_Cabled.zip (C2C_CA_CONN_SYSVIA_16dB)","standard":"IEEE 802.3ck 100G AUI-C2C","rateGbps":106.25,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":60.0,"points":1501,"delayNs":4.562,"il26p56":-15.93,"il53p125":-80.67,"rl26p56":-13.14,"rl53p125":-0.63,"maxPassivity":0.9418,"sizeKB":120.7},{"id":"osfp_conn_bottom_normal","filename":"osfp_msa_connector_bottom_nominal.s2p","category":"osfp_connector","blockType":"connector","name":"OSFP MSA SMT Connector-Only \u2014 Bottom Row (Nominal Mate)","shortName":"OSFP Connector (Bottom Nom)","length":"Connector Only","vendor":"Yamaichi / IEEE 802.3ck OSFP","source":"ito_3ck_01_1118_connectorOnly.zip (OSFP_S_bottom_normal_THRU)","standard":"OSFP MSA / IEEE 802.3ck","rateGbps":106.25,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":70.0,"points":1401,"delayNs":0.077,"il26p56":-0.31,"il53p125":-3.78,"rl26p56":-17.29,"rl53p125":-3.36,"maxPassivity":1.0001,"sizeKB":108.7},{"id":"osfp_conn_bottom_worst","filename":"osfp_msa_connector_bottom_worst.s2p","category":"osfp_connector","blockType":"connector","name":"OSFP MSA SMT Connector-Only \u2014 Bottom Row (Worst-Case Mate)","shortName":"OSFP Connector (Bottom Worst)","length":"Connector Only","vendor":"Yamaichi / IEEE 802.3ck OSFP","source":"ito_3ck_01_1118_connectorOnly.zip (OSFP_S_bottom_worst_THRU)","standard":"OSFP MSA / IEEE 802.3ck","rateGbps":106.25,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":70.0,"points":1401,"delayNs":0.076,"il26p56":-0.31,"il53p125":-10.22,"rl26p56":-17.11,"rl53p125":-1.38,"maxPassivity":0.9985,"sizeKB":107.9},{"id":"osfp_mtf_amphenol","filename":"osfp_msa_mated_test_fixture_amphenol.s2p","category":"osfp_connector","blockType":"connector","name":"OSFP MSA Mated Test Fixture \u2014 HCB + OSFP Mate + MCB (Measured)","shortName":"OSFP Mated Test Fixture (MTF)","length":"HCB+OSFP+MCB","vendor":"Amphenol / IEEE 802.3ck OSFP","source":"kocsis_3ck_02_0719_MTFosfp.zip (rx6_thru.s4p)","standard":"OSFP MSA / IEEE 802.3ck","rateGbps":106.25,"modulation":"PAM4","portOrder":"13_24","fMaxGHz":50.0,"points":1001,"delayNs":1.381,"il26p56":-6.46,"il53p125":null,"rl26p56":-17.5,"rl53p125":null,"maxPassivity":0.9707,"sizeKB":78.2}];
+      const modelLibCache = new Map();
+      let modelLibCategory = 'all';
+      let modelLibQuery = '';
+
+      function setModelLibStatus(msg, isError = false) {
+        const el = document.getElementById('modelLibStatus');
+        if (!el) return;
+        if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+        el.classList.remove('hidden');
+        el.style.color = isError ? 'var(--destructive)' : 'var(--foreground)';
+        el.textContent = msg;
+      }
+
+      async function fetchPublicModelTouchstone(meta) {
+        if (modelLibCache.has(meta.id)) return modelLibCache.get(meta.id);
+        const asset = `${meta.filename}.txt`;
+        const urls = [
+          `./models/${asset}`,
+          `https://hfss-3d-si-studio.vercel.app/models/${asset}`,
+          `https://raw.githubusercontent.com/patbegin/hfss-3d-si-studio/main/models/${asset}`,
+        ];
+        let text = null;
+        let lastErr = '';
+        for (const u of urls) {
+          try {
+            const resp = await fetch(u);
+            if (resp.ok) {
+              text = await resp.text();
+              if (text && text.includes('#')) break;
+            }
+            lastErr = `HTTP ${resp.status} from ${u}`;
+          } catch (err) {
+            lastErr = err.message;
+          }
+        }
+        if (!text) throw new Error(`Could not load ${meta.filename} (${lastErr})`);
+        const parsed = parseTouchstone(text, meta.filename, meta.portOrder || '13_24');
+        modelLibCache.set(meta.id, parsed);
+        return parsed;
+      }
+
+      function makeLibraryBlock(meta, ts) {
+        const isConn = meta.blockType === 'connector';
+        return {
+          id: `lib_${meta.id}_${++nextBlockId}`,
+          name: meta.shortName,
+          type: isConn ? 'connector' : 'trace',
+          enabled: true,
+          mode: 'touchstone',
+          params: isConn
+            ? { preset: 'qsfp_dd', ...CONNECTOR_PRESETS.qsfp_dd }
+            : {
+                lengthMm: meta.category === 'ieee_dac' ? 220 : 140,
+                widthMil: 5, heightMil: 4.5, thicknessMil: 1.4,
+                material: 'megtron6', er: 3.4, tand: 0.004, roughnessUm: 0.6,
+                topology: 'stripline', targetZ0: 50,
+              },
+          touchstone: ts,
+          libraryMeta: meta,
+          objMesh: null,
+        };
+      }
+
+      async function applyPublicModel(meta, action = 'standalone') {
+        setModelLibStatus(`Loading authentic S-parameter model: ${meta.name} (${meta.sizeKB} KB)...`);
+        try {
+          const ts = await fetchPublicModelTouchstone(meta);
+          if (action === 'standalone') {
+            const blk = makeLibraryBlock(meta, ts);
+            state.blocks = [blk];
+            state.selectedBlockId = blk.id;
+            const is200g = meta.rateGbps >= 200;
+            state.tx.dataRateGbps = meta.rateGbps;
+            state.tx.modulation = meta.modulation || 'PAM4';
+            state.tx.riseTimePs = is200g ? 3.5 : 7.0;
+            state.tx.txSwingMv = is200g ? 1000 : 800;
+            state.tx.preCount = is200g ? 2 : 1;
+            state.tx.postCount = is200g ? 6 : 4;
+            const targetFmax = Math.min(80, Math.max(50, Math.round(meta.fMaxGHz >= 80 ? 80 : meta.fMaxGHz >= 64 ? 64 : 50)));
+            state.solver.fMaxGHz = targetFmax;
+            const sf = document.getElementById('solverFmax');
+            if (sf) sf.value = String(targetFmax);
+            state.view3d.emFreqGHz = is200g ? 53.125 : 26.56;
+            syncTXInputsFromState();
+          } else if (action === 'cascade') {
+            const blk = makeLibraryBlock(meta, ts);
+            const insertAt = state.blocks.length > 1 ? state.blocks.length - 1 : state.blocks.length;
+            state.blocks.splice(insertAt, 0, blk);
+            state.selectedBlockId = blk.id;
+          } else if (action === 'apply') {
+            const blk = state.blocks.find((b) => b.id === state.selectedBlockId) || state.blocks[0];
+            if (blk) {
+              blk.touchstone = ts;
+              blk.mode = 'touchstone';
+              blk.name = meta.shortName;
+              blk.libraryMeta = meta;
+            }
+          }
+          renderCascadeList();
+          renderBlockInspector();
+          renderFFESliders();
+          runSimulation(true);
+          if (action === 'standalone' && state.sim && state.sim.td) {
+            const opt = optimizeTXFFE(
+              state.sim.td.pRaw, state.sim.td.peakRawIdx, state.sim.td.samplesPerUI,
+              state.tx.preCount, state.tx.postCount
+            );
+            state.tx.preCursors = opt.preCursors;
+            state.tx.mainCursor = opt.mainCursor;
+            state.tx.postCursors = opt.postCursors;
+            renderFFESliders();
+            runSimulation(false);
+          }
+          setModelLibStatus('');
+          closeModelLibModal();
+        } catch (err) {
+          setModelLibStatus(`Error loading model: ${err.message}`, true);
+        }
+      }
+
+      function renderModelLibList() {
+        const listEl = document.getElementById('modelLibList');
+        if (!listEl) return;
+        const q = modelLibQuery.trim().toLowerCase();
+        const items = PUBLIC_MODEL_LIBRARY.filter((m) => {
+          if (modelLibCategory !== 'all' && m.category !== modelLibCategory) return false;
+          if (!q) return true;
+          const hay = `${m.name} ${m.shortName} ${m.length} ${m.vendor} ${m.standard} ${m.source} ${m.category}`.toLowerCase();
+          return hay.includes(q);
+        });
+
+        if (!items.length) {
+          listEl.innerHTML = `<div class="text-xs text-[var(--muted-foreground)] text-center py-8">No public models match "${modelLibQuery}".</div>`;
+          return;
+        }
+
+        const catBadge = (cat) => {
+          if (cat === 'ieee_dac') return `<span class="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 border border-blue-500/30 font-mono text-[10px]">IEEE DAC</span>`;
+          if (cat === 'samtec_flyover') return `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-mono text-[10px]">Samtec Flyover</span>`;
+          return `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 font-mono text-[10px]">OSFP MSA Conn</span>`;
+        };
+
+        listEl.innerHTML = items.map((m) => `
+          <div class="bg-[var(--background)] border border-[var(--border)] hover:border-[var(--primary)] rounded-md p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${catBadge(m.category)}
+                <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--foreground)] font-mono text-[10px] font-semibold">${m.length}</span>
+                <span class="text-xs font-semibold text-[var(--foreground)]">${m.name}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-[var(--muted-foreground)]">
+                <span>IL@26.5G: <strong class="text-[var(--foreground)]">${m.il26p56 !== null ? m.il26p56.toFixed(2) + ' dB' : '--'}</strong></span>
+                ${m.il53p125 !== null ? `<span>IL@53.1G: <strong class="text-[var(--foreground)]">${m.il53p125.toFixed(2)} dB</strong></span>` : ''}
+                <span>RL@26.5G: <strong class="text-[var(--foreground)]">${m.rl26p56 !== null ? m.rl26p56.toFixed(1) + ' dB' : '--'}</strong></span>
+                <span>Delay: <strong class="text-[var(--foreground)]">${m.delayNs.toFixed(2)} ns</strong></span>
+                <span>BW: <strong class="text-[var(--foreground)]">${m.fMaxGHz} GHz</strong></span>
+              </div>
+              <div class="text-[10px] text-[var(--muted-foreground)] truncate" title="${m.source}">
+                ${m.vendor} · ${m.standard} · <span class="font-mono">${m.source}</span>
+              </div>
+            </div>
+            <div class="flex sm:flex-col gap-1 shrink-0">
+              <button data-mlib-id="${m.id}" data-mlib-act="standalone" class="mlib-act-btn px-2.5 py-1 rounded text-[11px] font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer whitespace-nowrap">
+                Load Channel
+              </button>
+              <div class="flex gap-1">
+                <button data-mlib-id="${m.id}" data-mlib-act="cascade" title="Append this model as a new stage in the current channel cascade" class="mlib-act-btn flex-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer whitespace-nowrap">
+                  + Cascade
+                </button>
+                <button data-mlib-id="${m.id}" data-mlib-act="apply" title="Replace the currently selected block's S-parameters with this model" class="mlib-act-btn flex-1 px-2 py-0.5 rounded text-[10px] font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer whitespace-nowrap">
+                  Apply Block
+                </button>
+              </div>
+            </div>
+          </div>
+        `).join('');
+
+        listEl.querySelectorAll('.mlib-act-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const meta = PUBLIC_MODEL_LIBRARY.find((x) => x.id === btn.dataset.mlibId);
+            if (meta) applyPublicModel(meta, btn.dataset.mlibAct);
+          });
+        });
+      }
+
+      function openModelLibModal(initialCat = 'all') {
+        modelLibCategory = initialCat;
+        document.querySelectorAll('.mlib-tab').forEach((b) => {
+          const act = b.dataset.cat === modelLibCategory;
+          b.classList.toggle('bg-[var(--primary)]', act);
+          b.classList.toggle('text-[var(--primary-foreground)]', act);
+          b.classList.toggle('bg-[var(--secondary)]', !act);
+          b.classList.toggle('text-[var(--muted-foreground)]', !act);
+        });
+        setModelLibStatus('');
+        renderModelLibList();
+        document.getElementById('modelLibModal')?.classList.remove('hidden');
+      }
+
+      function closeModelLibModal() {
+        document.getElementById('modelLibModal')?.classList.add('hidden');
+      }
+
+      document.getElementById('btnOpenModelLib')?.addEventListener('click', () => openModelLibModal('all'));
+      document.getElementById('btnCloseModelLib')?.addEventListener('click', closeModelLibModal);
+      document.getElementById('modelLibModal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'modelLibModal') closeModelLibModal();
+      });
+      document.querySelectorAll('.mlib-tab').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          modelLibCategory = btn.dataset.cat;
+          document.querySelectorAll('.mlib-tab').forEach((b) => {
+            const act = b.dataset.cat === modelLibCategory;
+            b.classList.toggle('bg-[var(--primary)]', act);
+            b.classList.toggle('text-[var(--primary-foreground)]', act);
+            b.classList.toggle('bg-[var(--secondary)]', !act);
+            b.classList.toggle('text-[var(--muted-foreground)]', !act);
+          });
+          renderModelLibList();
+        });
+      });
+      document.getElementById('modelLibSearch')?.addEventListener('input', (e) => {
+        modelLibQuery = e.target.value || '';
+        renderModelLibList();
+      });
+
+      // Preset switcher (supports parametric presets + authentic public IEEE/Samtec/OSFP models)
+      document.getElementById('presetSelect').addEventListener('change', async (e) => {
+        const val = e.target.value;
+        const pubMap = {
+          pub_ieee_dac_0p5m: 'ieee_dj_dac_0p5m',
+          pub_ieee_dac_1p0m: 'ieee_dj_dac_1p0m_lowloss',
+          pub_ieee_dac_1p5m: 'ieee_dj_dac_1p5m_amphenol',
+          pub_ieee_dac_2p0m: 'ieee_ck_osfp_dac_2p0m_te',
+          pub_samtec_flyover_250mm: 'samtec_flyover_250mm_200g',
+        };
+        if (pubMap[val]) {
+          const meta = PUBLIC_MODEL_LIBRARY.find((x) => x.id === pubMap[val]);
+          if (meta) await applyPublicModel(meta, 'standalone');
+          return;
+        }
+        if (val === 'pub_osfp_connector_cascade') {
+          const p = makePreset('112g_pam4');
+          state.blocks = p.blocks;
+          state.tx = p.tx;
+          state.view3d.emFreqGHz = p.emFreqGHz;
+          const meta = PUBLIC_MODEL_LIBRARY.find((x) => x.id === 'osfp_conn_bottom_normal');
+          if (meta) {
+            try {
+              const ts = await fetchPublicModelTouchstone(meta);
+              const connBlk = state.blocks.find((b) => b.type === 'connector');
+              if (connBlk) {
+                connBlk.touchstone = ts;
+                connBlk.mode = 'touchstone';
+                connBlk.name = meta.shortName;
+                connBlk.libraryMeta = meta;
+                state.selectedBlockId = connBlk.id;
+              }
+            } catch (err) {
+              console.error('OSFP connector preset load error:', err);
+            }
+          }
+          syncTXInputsFromState();
+          renderCascadeList();
+          renderBlockInspector();
+          renderFFESliders();
+          runSimulation(true);
+          return;
+        }
+        const p = makePreset(val);
         state.blocks = p.blocks;
         state.tx = p.tx;
         state.selectedBlockId = p.blocks[1]?.id || p.blocks[0]?.id;
