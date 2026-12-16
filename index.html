@@ -1232,7 +1232,7 @@
     }
 
     // ---------------- Touchstone Parser & Exporter ----------------
-    function parseTouchstone(text, filename = 'model.s2p', diffPortOrder = '13_24') {
+    function parseTouchstone(text, filename = 'model.s2p', diffPortOrder = '13_24', tsMode = 'diff') {
       const lines = text.split(/\r?\n/);
       let freqUnit = 1e9, format = 'MA', z0 = 50, numPorts = 2;
       const extMatch = filename.toLowerCase().match(/\.s(\d+)p$/);
@@ -1313,19 +1313,23 @@
               ptr += 2;
             }
           }
-          const [p1p, p1n, p2p, p2n] = diffPortOrder === '12_34' ? [0, 1, 2, 3] : [0, 2, 1, 3];
-          const mix = (a, b2, c, d) => cScale(cAdd(cSub(S[a][c], S[a][d]), cSub(S[b2][d], S[b2][c])), 0.5);
-          s2p[i] = {
-            s11: mix(p1p, p1n, p1p, p1n),
-            s12: mix(p1p, p1n, p2p, p2n),
-            s21: mix(p2p, p2n, p1p, p1n),
-            s22: mix(p2p, p2n, p2p, p2n),
-          };
+          if (tsMode === 'se') {
+            s2p[i] = { s11: S[0][0], s12: S[0][1], s21: S[1][0], s22: S[1][1] };
+          } else {
+            const [p1p, p1n, p2p, p2n] = diffPortOrder === '12_34' ? [0, 1, 2, 3] : [0, 2, 1, 3];
+            const mix = (a, b2, c, d) => cScale(cAdd(cSub(S[a][c], S[a][d]), cSub(S[b2][d], S[b2][c])), 0.5);
+            s2p[i] = {
+              s11: mix(p1p, p1n, p1p, p1n),
+              s12: mix(p1p, p1n, p2p, p2n),
+              s21: mix(p2p, p2n, p1p, p1n),
+              s22: mix(p2p, p2n, p2p, p2n),
+            };
+          }
         } else {
           throw new Error(`Unsupported port count: ${numPorts}. Supported: .s1p, .s2p, .s4p.`);
         }
       }
-      return { filename, numPorts, z0: numPorts === 4 ? z0 * 2 : z0, seZ0: z0, format, freqsHz, s2p, fMinHz: freqsHz[0], fMaxHz: freqsHz[nPts - 1], diffPortOrder, rawText: text };
+      return { filename, numPorts, z0: numPorts === 4 && tsMode !== 'se' ? z0 * 2 : z0, seZ0: z0, format, freqsHz, s2p, fMinHz: freqsHz[0], fMaxHz: freqsHz[nPts - 1], diffPortOrder, tsMode, rawText: text };
     }
 
     function evalTouchstoneAt(ts, f) {
@@ -2968,12 +2972,21 @@
             ` : ''}
             ${blk.touchstone.numPorts === 4 ? `
               <label class="flex items-center justify-between text-[11px] pt-1">
+                <span class="text-[var(--muted-foreground)]">4-Port View Mode:</span>
+                <select id="tsMode" class="bg-[var(--background)] border border-[var(--border)] rounded px-1.5 py-0.5 font-mono text-[11px]">
+                  <option value="diff" ${(blk.touchstone.tsMode || 'diff') === 'diff' ? 'selected' : ''}>Differential (SDD21)</option>
+                  <option value="se" ${blk.touchstone.tsMode === 'se' ? 'selected' : ''}>Single-Ended (S21)</option>
+                </select>
+              </label>
+              ${(blk.touchstone.tsMode || 'diff') === 'diff' ? `
+              <label class="flex items-center justify-between text-[11px] pt-1">
                 <span class="text-[var(--muted-foreground)]">4-Port Diff Mapping:</span>
                 <select id="tsPortOrder" class="bg-[var(--background)] border border-[var(--border)] rounded px-1.5 py-0.5 font-mono text-[11px]">
                   <option value="13_24" ${blk.touchstone.diffPortOrder === '13_24' ? 'selected' : ''}>(1,3) → (2,4) Odd/Even</option>
                   <option value="12_34" ${blk.touchstone.diffPortOrder === '12_34' ? 'selected' : ''}>(1,2) → (3,4) Adjacent</option>
                 </select>
               </label>
+              ` : ''}
             ` : ''}
           ` : `<div class="text-[11px] text-[var(--muted-foreground)]">No file uploaded yet — running live 3D EM parametric solver.</div>`}
           ${blk.type === 'connector' && blk.objMesh ? `<div class="text-[11px] font-mono text-[var(--success)]">Custom 3D Mesh loaded (${blk.objMesh.verts.length} verts, ${blk.objMesh.faces.length} tris)</div>` : ''}
@@ -3073,9 +3086,16 @@
         document.getElementById('objFileInput').value = '';
         document.getElementById('objFileInput').click();
       });
+      box.querySelector('#tsMode')?.addEventListener('change', (e) => {
+        if (blk.touchstone?.rawText) {
+          blk.touchstone = parseTouchstone(blk.touchstone.rawText, blk.touchstone.filename, blk.touchstone.diffPortOrder || '13_24', e.target.value);
+          renderBlockInspector();
+          runSimulation(true);
+        }
+      });
       box.querySelector('#tsPortOrder')?.addEventListener('change', (e) => {
         if (blk.touchstone?.rawText) {
-          blk.touchstone = parseTouchstone(blk.touchstone.rawText, blk.touchstone.filename, e.target.value);
+          blk.touchstone = parseTouchstone(blk.touchstone.rawText, blk.touchstone.filename, e.target.value, blk.touchstone.tsMode || 'diff');
           runSimulation(true);
         }
       });

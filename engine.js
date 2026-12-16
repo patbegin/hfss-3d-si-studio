@@ -399,7 +399,7 @@ export function computeConnectorABCD(f, params) {
  * Parse Touchstone v1/v2 file (.s1p, .s2p, .s4p)
  * Returns: { numPorts, z0, freqsHz: Float64Array, s2p: Array<{s11,s12,s21,s22}>, rawPorts, meta }
  */
-export function parseTouchstone(text, filename = 'model.s2p', diffPortOrder = '13_24') {
+export function parseTouchstone(text, filename = 'model.s2p', diffPortOrder = '13_24', tsMode = 'diff') {
   const lines = text.split(/\r?\n/);
   let freqUnit = 1e9; // default GHz
   let format = 'MA';  // default MA
@@ -506,17 +506,27 @@ export function parseTouchstone(text, filename = 'model.s2p', diffPortOrder = '1
           ptr += 2;
         }
       }
-      // Mixed-mode differential conversion SDD
-      // diffPortOrder === '13_24': Diff Port 1 = (P1, P3), Diff Port 2 = (P2, P4)
-      // diffPortOrder === '12_34': Diff Port 1 = (P1, P2), Diff Port 2 = (P3, P4)
-      const [p1p, p1n, p2p, p2n] = diffPortOrder === '12_34' ? [0, 1, 2, 3] : [0, 2, 1, 3];
-      const mix = (a, b, c, d) => cScale(cAdd(cSub(S[a][c], S[a][d]), cSub(S[b][d], S[b][c])), 0.5);
-      s2p[i] = {
-        s11: mix(p1p, p1n, p1p, p1n),
-        s12: mix(p1p, p1n, p2p, p2n),
-        s21: mix(p2p, p2n, p1p, p1n),
-        s22: mix(p2p, p2n, p2p, p2n),
-      };
+      if (tsMode === 'se') {
+        // Single-ended 2-port view (Port 1 -> Port 2)
+        s2p[i] = {
+          s11: S[0][0],
+          s12: S[0][1],
+          s21: S[1][0],
+          s22: S[1][1],
+        };
+      } else {
+        // Mixed-mode differential conversion SDD
+        // diffPortOrder === '13_24': Diff Port 1 = (P1, P3), Diff Port 2 = (P2, P4)
+        // diffPortOrder === '12_34': Diff Port 1 = (P1, P2), Diff Port 2 = (P3, P4)
+        const [p1p, p1n, p2p, p2n] = diffPortOrder === '12_34' ? [0, 1, 2, 3] : [0, 2, 1, 3];
+        const mix = (a, b, c, d) => cScale(cAdd(cSub(S[a][c], S[a][d]), cSub(S[b][d], S[b][c])), 0.5);
+        s2p[i] = {
+          s11: mix(p1p, p1n, p1p, p1n),
+          s12: mix(p1p, p1n, p2p, p2n),
+          s21: mix(p2p, p2n, p1p, p1n),
+          s22: mix(p2p, p2n, p2p, p2n),
+        };
+      }
     } else {
       throw new Error(`Unsupported port count (${numPorts}). Supported: .s1p, .s2p, .s4p.`);
     }
@@ -525,7 +535,7 @@ export function parseTouchstone(text, filename = 'model.s2p', diffPortOrder = '1
   return {
     filename,
     numPorts,
-    z0: numPorts === 4 ? z0 * 2 : z0,
+    z0: numPorts === 4 && tsMode !== 'se' ? z0 * 2 : z0,
     seZ0: z0,
     format,
     freqUnit,
@@ -534,6 +544,7 @@ export function parseTouchstone(text, filename = 'model.s2p', diffPortOrder = '1
     fMinHz: freqsHz[0],
     fMaxHz: freqsHz[nPts - 1],
     diffPortOrder,
+    tsMode,
   };
 }
 
